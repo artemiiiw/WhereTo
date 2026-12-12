@@ -1,0 +1,17 @@
+<Bindings>
+    <Binding name="WHERETO_TOGGLE" category="WhereTo">
+        if WhereTo and WhereTo.Toggle then
+            WhereTo.Toggle()
+        end
+    </Binding>
+    <Binding name="WHERETO_BUTTON" category="WhereTo">
+        if WhereTo and WhereTo.ToggleFloatingButton then
+            WhereTo.ToggleFloatingButton()
+        end
+    </Binding>
+    <Binding name="WHERETO_CLEAR" category="WhereTo">
+        if WhereTo and WhereTo.ClearArrow then
+            WhereTo.ClearArrow()
+        end
+    </Binding>
+</Bindings>

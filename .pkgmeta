@@ -1,0 +1,14 @@
+package-as: WhereTo
+enable-nolib-creation: no
+
+ignore:
+  - tests
+  - build_bundle.py
+  - Media/WhereTo_Logo_400.png
+  - Media/Icon_64.png
+  - .github
+  - .gitignore
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

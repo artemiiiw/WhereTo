@@ -1,0 +1,23 @@
+## Interface: 16001, 11508, 11509
+## Title: |cFF00FFAAWhereTo|r
+## Title-ruRU: |cFF00FFAAWhereTo|r — Куда идти
+## Notes: Instant Azeroth & WoW Forever GPS navigator: multi-hop ships, trams & zeppelins, dungeon entrances, nearest services & quest routing (/wt, /kuda).
+## Notes-ruRU: Мгновенный GPS-навигатор по Азероту и WoW Forever: корабли, поезда, дирижабли, входы в подземелья, ближайшие сервисы и квесты (/kuda, /куда, /wt).
+## Author: Artem (artemiiiw)
+## Version: 1.0.0
+## Category: Map
+## Category-ruRU: Карта
+## IconTexture: Interface\AddOns\WhereTo\Media\Icon
+## OptionalDeps: TomTom, Questie, QuestieDB
+## SavedVariables: WhereToDB
+## AddonCompartmentFunc: WhereTo_OnAddonCompartmentClick
+## X-License: MIT
+## X-Website: https://github.com/artemiiiw/WhereTo
+
+Locale.lua
+TextSearch.lua
+TravelGraph.lua
+ServiceFinder.lua
+TomTomBridge.lua
+NavigatorEngine.lua
+WhereTo.lua

@@ -1,0 +1,246 @@
+-- TomTomBridge.lua — WhereTo v1.0.0
+-- Чистое управление точками TomTom и стрелкой CrazyArrow:
+--  * удаляет только свои старые точки перед новым маршрутом;
+--  * многошаговый маршрут с автопереключением при смене зоны и при прибытии в точку;
+--  * запасной вариант без TomTom — штатная метка Blizzard (C_Map.SetUserWaypoint + C_SuperTrack).
+
+local addonName, ns = ...
+ns = ns or {}
+local WT = _G.WhereTo or {}
+_G.WhereTo = WT
+
+local TB = {}
+WT.TomTomBridge = TB
+ns.TomTomBridge = TB
+
+TB.FROM = "WhereTo"
+TB.DISTANCE = 15
+TB.activeOurUids = {}
+TB.currentRoute = nil
+TB.listeners = {}
+
+local function msg(text)
+    if WT.Print then WT.Print(text) elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(text) end
+end
+
+function TB.HasTomTom()
+    local T = _G.TomTom
+    return type(T) == "table" and type(T.AddWaypoint) == "function"
+end
+
+local function db()
+    _G.WhereToDB = _G.WhereToDB or {}
+    return _G.WhereToDB
+end
+
+--- Remove every TomTom waypoint we created (never touches the user's own pins).
+function TB.ClearOurWaypoints()
+    local T = _G.TomTom
+    if T and T.RemoveWaypoint then
+        for i = #TB.activeOurUids, 1, -1 do
+            pcall(T.RemoveWaypoint, T, TB.activeOurUids[i])
+        end
+        TB.activeOurUids = {}
+    end
+    if TB.usedBlizzard and C_Map and C_Map.ClearUserWaypoint then
+        pcall(C_Map.ClearUserWaypoint)
+        TB.usedBlizzard = false
+    end
+end
+
+local function fmt1(v) return string.format("%.1f", tonumber(v) or 0) end
+TB.fmt1 = fmt1
+
+local WAIT_KINDS = { ship = true, zeppelin = true, tram = true, portal = true, ferry = true, skycutter = true, elevator = true }
+
+--- Place one waypoint. crazy=true points the arrow at it.
+local function placeWaypoint(step, crazy, index)
+    if not step or not step.mapID or not step.x or not step.y then return nil end
+    local title = step.title or "Цель"
+    local r = TB.currentRoute
+    local nextStep = (r and index and r.steps) and r.steps[index + 1] or nil
+    local crossZoneHop = (nextStep ~= nil and nextStep.mapID ~= step.mapID)
+    -- Lock pin ONLY on transport docks/portals where you wait in place; overland "walk" borders auto-advance on arrival!
+    local lockOnDock = crossZoneHop and (WAIT_KINDS[step.kind] == true)
+    local arriveDist = (crossZoneHop and not lockOnDock) and 22 or TB.DISTANCE
+    local clearDist = lockOnDock and 0 or arriveDist
+    if TB.HasTomTom() then
+        local T = _G.TomTom
+        local opts = {
+            title = title, persistent = false, minimap = true, world = true, crazy = crazy and true or false,
+            cleardistance = clearDist, arrivaldistance = arriveDist, from = TB.FROM, silent = true,
+        }
+        -- Arrival callback: advance same-map steps AND overland zone borders (ignore initial tick where lastdistance==nil and taxi flights).
+        if crazy and not lockOnDock and T.DefaultCallbacks then
+            local ok, cbs = pcall(T.DefaultCallbacks, T, opts)
+            if ok and type(cbs) == "table" then
+                cbs.distance = cbs.distance or {}
+                local orig = cbs.distance[arriveDist]
+                cbs.distance[arriveDist] = function(event, uid, range, distance, lastdistance, ...)
+                    if orig then pcall(orig, event, uid, range, distance, lastdistance, ...) end
+                    if lastdistance == nil then return end
+                    if type(UnitOnTaxi) == "function" and UnitOnTaxi("player") then return end
+                    TB.OnArrive(index)
+                end
+                opts.callbacks = cbs
+            end
+        end
+        local ok, uid = pcall(T.AddWaypoint, T, step.mapID, step.x / 100, step.y / 100, opts)
+        if ok and uid then
+            TB.activeOurUids[#TB.activeOurUids + 1] = uid
+            if crazy and T.SetCrazyArrow then pcall(T.SetCrazyArrow, T, uid, arriveDist, title) end
+            return uid
+        end
+        return nil
+    end
+    -- Blizzard fallback (only for the arrow target)
+    if crazy and C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
+        local ok = pcall(function()
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(step.mapID, step.x / 100, step.y / 100))
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+        end)
+        if ok then TB.usedBlizzard = true; return "blizzard" end
+    end
+    return nil
+end
+
+local function notify()
+    for i = 1, #TB.listeners do pcall(TB.listeners[i], TB.currentRoute) end
+end
+function TB.AddListener(fn) TB.listeners[#TB.listeners + 1] = fn end
+
+local function save()
+    local d = db()
+    if TB.currentRoute then
+        d.activeRoute = { steps = TB.currentRoute.steps, activeIndex = TB.currentRoute.activeIndex, title = TB.currentRoute.title }
+    else
+        d.activeRoute = nil
+    end
+end
+
+local function stepIndexForMap(steps, mapID, from)
+    if not mapID then return nil end
+    local TG = WT.TravelGraph
+    local resolved = TG and TG.ResolveMap(mapID) or mapID
+    for i = from or 1, #steps do
+        local m = steps[i].mapID
+        if m == mapID or m == resolved then return i end
+    end
+    return nil
+end
+
+--- Determine the active step for the player's current map (first step on that map, else 1).
+function TB.ActiveIndexFor(steps, mapID)
+    return stepIndexForMap(steps, mapID, 1) or 1
+end
+
+--- Set a whole route. steps = {{mapID,x,y,title,zoneName,note}, ...}
+function TB.SetRoute(steps, autoSetFirst, meta)
+    TB.ClearOurWaypoints()
+    if type(steps) ~= "table" or #steps == 0 then
+        TB.currentRoute = nil
+        save()
+        notify()
+        return nil
+    end
+    local mapID = meta and meta.playerMapID
+    local idx = (meta and meta.activeIndex) or TB.ActiveIndexFor(steps, mapID)
+    if idx > #steps then idx = #steps end
+    TB.currentRoute = { steps = steps, activeIndex = idx, title = meta and meta.title }
+    if autoSetFirst ~= false then
+        placeWaypoint(steps[idx], true, idx)
+    end
+    save()
+    notify()
+    return idx
+end
+
+--- Point the arrow at a specific step (the [Стрелка] button on a row).
+function TB.SetSingleStep(index)
+    local r = TB.currentRoute
+    if not r or not r.steps[index] then return false end
+    TB.ClearOurWaypoints()
+    r.activeIndex = index
+    placeWaypoint(r.steps[index], true, index)
+    save()
+    notify()
+    return true
+end
+
+--- All route pins on the map at once, arrow kept on the active step.
+function TB.SetAllRouteWaypoints()
+    local r = TB.currentRoute
+    if not r then return false end
+    TB.ClearOurWaypoints()
+    for i = 1, #r.steps do
+        if i ~= r.activeIndex then placeWaypoint(r.steps[i], false, i) end
+    end
+    placeWaypoint(r.steps[r.activeIndex], true, r.activeIndex)
+    return true
+end
+
+local function announce(r)
+    local s = r.steps[r.activeIndex]
+    local fmtStr = (WT.L and WT.L.ROUTE_STEP_ANNOUNCE) or "Маршрут (шаг %d/%d): %s [%s, %s]"
+    local text = ((WT.ICON_TEXT and (WT.ICON_TEXT .. " ")) or "") .. string.format(fmtStr, r.activeIndex, #r.steps, tostring(s.title or ""), fmt1(s.x), fmt1(s.y))
+    msg("|cFF33FF66" .. text .. "|r")
+end
+
+local function advanceTo(j)
+    local r = TB.currentRoute
+    if not r or not r.steps[j] then return false end
+    TB.ClearOurWaypoints()
+    r.activeIndex = j
+    placeWaypoint(r.steps[j], true, j)
+    save()
+    announce(r)
+    notify()
+    return true
+end
+
+--- Zone changed: jump forward to the first later step on the new map.
+function TB.OnZoneChanged(mapID)
+    local r = TB.currentRoute
+    if not r or not mapID then return false end
+    local j = stepIndexForMap(r.steps, mapID, r.activeIndex + 1)
+    if j and j > r.activeIndex then return advanceTo(j) end
+    return false
+end
+
+--- Arrived at the active step's point: go to the next one.
+function TB.OnArrive(index)
+    local r = TB.currentRoute
+    if not r or index ~= r.activeIndex then return false end
+    if r.activeIndex < #r.steps then
+        return advanceTo(r.activeIndex + 1)
+    end
+    local af = (WT.L and WT.L.ARRIVED_FMT) or "Ты на месте: %s"
+    msg("|cFF33FF66" .. (WT.ICON_TEXT or "") .. " " .. string.format(af, tostring(r.steps[r.activeIndex].title)) .. "|r")
+    return false
+end
+
+function TB.ClearRoute()
+    TB.ClearOurWaypoints()
+    TB.currentRoute = nil
+    save()
+    notify()
+end
+
+--- Restore an unfinished route after login/reload (arrow re-placed on the saved step).
+function TB.RestoreSaved(playerMapID)
+    local saved = db().activeRoute
+    if type(saved) ~= "table" or type(saved.steps) ~= "table" or #saved.steps == 0 then return false end
+    local idx = saved.activeIndex or 1
+    local j = stepIndexForMap(saved.steps, playerMapID, idx)
+    if j then idx = j end
+    TB.SetRoute(saved.steps, true, { activeIndex = idx, title = saved.title })
+    return true
+end
+
+function TB.GetActiveStep()
+    local r = TB.currentRoute
+    if not r then return nil end
+    return r.steps[r.activeIndex], r.activeIndex, #r.steps
+end
+
+return TB
