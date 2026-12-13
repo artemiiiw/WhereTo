@@ -1851,7 +1851,7 @@ test("v1.1.0: 3x smaller floating button 68x20 (/kuda | /wt label), /kuda scale 
     click(fb, "LeftButton"); ok(UI.frame:IsShown()); click(fb, "LeftButton"); ok(not UI.frame:IsShown())
 end)
 
-test("v1.1.0: route card — [Через полётку]/[Своим ходом] toggle + refinement bar ([Вход здесь] [Это здесь] [Уточнить] [Сброс] [Экспорт])", function()
+test("v1.1.2: route card — explicit [Своим ходом] + [Через полётку] mode buttons + refinement bar ([Вход здесь] [Это здесь] [Уточнить] [Сброс] [Экспорт])", function()
     local UI = AG.UI
     wipeUser()
     _G.WhereToDB.preferFlight = nil
@@ -1860,15 +1860,31 @@ test("v1.1.0: route card — [Через полётку]/[Своим ходом]
     UI.Show("quests")
     UI.RunSearch("тренер")
     ok(UI.lastResult.hasFlightOption)
-    ok(UI.flightBtn:IsShown()); eq(UI.flightBtn:GetText(), "Через полётку")
+    ok(UI.modeBar:IsShown() and UI.groundBtn:IsShown() and UI.flightBtn:IsShown(), "both explicit mode buttons visible")
+    eq(UI.groundBtn._active, true); eq(UI.flightBtn._active, false)
+    contains(UI.groundBtn:GetText(), "Своим ходом")
+    eq(UI.flightBtn:GetText(), "Через полётку")
+    -- Clicking [Своим ходом] when already active keeps it ON (never flips!)
+    click(UI.groundBtn)
+    eq(UI.lastResult.usingFlight, false); eq(UI.lastResult.steps[1].kind, "ship")
+    eq(UI.groundBtn._active, true); eq(UI.flightBtn._active, false)
+    -- Clicking [Через полётку] turns ON flight mode
     click(UI.flightBtn)
     eq(UI.lastResult.usingFlight, true); eq(UI.lastResult.steps[1].kind, "flight")
-    eq(UI.flightBtn:GetText(), "Своим ходом")
+    eq(UI.flightBtn._active, true); eq(UI.groundBtn._active, false)
+    contains(UI.flightBtn:GetText(), "Через полётку")
+    eq(UI.groundBtn:GetText(), "Своим ходом")
     contains(UI.stepRows[1].text:GetText(), "Полётка: Аубердин -> Рут'теран")
+    -- Clicking [Через полётку] a second time keeps flight mode ON (never flips!)
     click(UI.flightBtn)
-    eq(UI.lastResult.steps[1].kind, "ship"); eq(UI.flightBtn:GetText(), "Через полётку")
+    eq(UI.lastResult.usingFlight, true); eq(UI.lastResult.steps[1].kind, "flight")
+    eq(UI.flightBtn._active, true); eq(UI.groundBtn._active, false)
+    -- Clicking [Своим ходом] turns ON ground/ship mode
+    click(UI.groundBtn)
+    eq(UI.lastResult.usingFlight, false); eq(UI.lastResult.steps[1].kind, "ship")
+    eq(UI.groundBtn._active, true); eq(UI.flightBtn._active, false)
     _G.WhereToDB.preferFlight = nil
-    -- refinement bar
+    -- refinement bar: [Уточнить] is one-way ON, [X] closes
     ok(UI.refineBar:IsShown())
     eq(UI.entranceBtn:GetText(), "Вход здесь"); eq(UI.exactBtn:GetText(), "Это здесь"); eq(UI.refineBtn:GetText(), "Уточнить")
     ok(not UI.resetOverrideBtn:IsShown(), "no override yet"); ok(not UI.exportBtn:IsShown(), "nothing to export")
@@ -1878,11 +1894,16 @@ test("v1.1.0: route card — [Через полётку]/[Своим ходом]
     ok(UI.resetOverrideBtn:IsShown()); eq(UI.resetOverrideBtn:GetText(), "Сброс")
     ok(UI.exportBtn:IsShown()); eq(UI.exportBtn:GetText(), "Экспорт")
     click(UI.refineBtn)
-    ok(UI.refineEditRow:IsShown()); ok(UI.refineEdit.__focus)
+    ok(UI.refineEditRow:IsShown()); ok(UI.refineEdit.__focus); eq(UI.refineBtn._active, true)
     UI.refineEdit:SetText("на 2 этаже слева")
+    -- Clicking [Уточнить] again keeps the input box OPEN and keeps typed text (no 2-state toggle!)
+    click(UI.refineBtn)
+    ok(UI.refineEditRow:IsShown()); eq(UI.refineEdit:GetText(), "на 2 этаже слева"); eq(UI.refineBtn._active, true)
     UI.refineEdit:GetScript("OnEnterPressed")(UI.refineEdit)
-    ok(not UI.refineEditRow:IsShown())
+    ok(not UI.refineEditRow:IsShown()); eq(UI.refineBtn._active, false)
     eq(userDB()["npc:4163"].note, "на 2 этаже слева")
+    click(UI.refineBtn); ok(UI.refineEditRow:IsShown())
+    click(UI.refineCancelBtn); ok(not UI.refineEditRow:IsShown()); eq(UI.refineBtn._active, false)
     click(UI.refineBtn); UI.refineEdit:GetScript("OnEscapePressed")(UI.refineEdit); ok(not UI.refineEditRow:IsShown())
     chatLog = {}
     click(UI.exportBtn)
@@ -1902,9 +1923,9 @@ test("v1.1.0: route card — [Через полётку]/[Своим ходом]
     chatLog = {}
     eq(AG.Slash("export"), nil)
     contains(table.concat(chatLog, "\n"), "Уточнений пока нет")
-    -- not-found result hides the bar
+    -- not-found result hides the bars
     UI.RunSearch("абракадабра неизвестная")
-    ok(not UI.refineBar:IsShown()); ok(not UI.flightBtn:IsShown())
+    ok(not UI.refineBar:IsShown()); ok(not UI.modeBar:IsShown()); ok(not UI.flightBtn:IsShown()); ok(not UI.groundBtn:IsShown())
     UI.frame:Hide()
 end)
 
@@ -1955,13 +1976,37 @@ test("v1.1.0: Midnight 16001 zero-taint static scan + strict Lua 5.1 (no \\xNN, 
     eq(type(SlashCmdList.WHERETO), "function"); eq(type(SlashCmdList.WHERETOWAY), "function")
 end)
 
-test("v1.1.1: version 1.1.1 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance", function()
-    eq(AG.VERSION, "1.1.1")
+test("v1.1.1+: version 1.1.2 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance + selector highlights", function()
+    eq(AG.VERSION, "1.1.2")
     for _, t in ipairs({ "WhereTo.toc", "WhereTo_Forever.toc", "WhereTo_Camelot.toc", "WhereTo_Vanilla.toc" }) do
-        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.1")
+        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.2")
     end
     local bb = readFile(ROOT .. "/build_bundle.py")
-    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.1.zip")
+    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.2.zip")
+
+    -- Tab & chip active state highlights + persistent candidate pool across alternative clicks
+    local UI = AG.UI
+    UI.Show("quests")
+    eq(UI.tabQuests._active, true); eq(UI.tabPlaces._active, false)
+    click(UI.tabPlaces)
+    eq(UI.tabPlaces._active, true); eq(UI.tabQuests._active, false)
+    click(UI.tabPlaces) -- clicking active tab keeps it ON!
+    eq(UI.tabPlaces._active, true); eq(UI.tabQuests._active, false)
+    click(UI.tabQuests)
+    eq(UI.tabQuests._active, true); eq(UI.tabPlaces._active, false)
+
+    setPos(1455, 43.6, 51.7, "Alliance")
+    UI.RunChip("repair")
+    eq(UI.chips.repair._active, true); eq(UI.chips.bank._active, false)
+    ok(#UI.lastResult.alternatives >= 1, "repair alternatives present")
+    local firstNpc = UI.lastResult.npcId
+    click(UI.altButtons[1])
+    ok(UI.lastResult.ok and UI.lastResult.npcId ~= firstNpc, "switched to alternative repair NPC")
+    eq(UI.chips.repair._active, true, "repair chip stays active after choosing variant")
+    ok(#UI.lastResult.alternatives >= 1, "alternative pool preserved so user can switch back!")
+    UI.RunPlace("tram")
+    eq(UI.chips.repair._active, false, "service chip unhighlights on place route")
+    UI.frame:Hide()
 
     -- Static WoW FRIZQT__.TTF missing-glyph ban across runtime UI/data files
     local bannedGlyphs = { "\194\183", "\195\151", "\226\134\146", "\226\150\178", "\226\150\188", "\226\150\182", "\226\151\128", "\226\154\160", "\226\156\147", "\226\156\166", "\226\128\153", "\226\137\164" }

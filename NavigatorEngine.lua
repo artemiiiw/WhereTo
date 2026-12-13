@@ -438,11 +438,13 @@ function NE.FindService(category, ctx, extra)
     local res = { kind = "service", category = category, title = title, npcId = best.npcId, objectId = best.objectId }
     applyRoutePart(res, part)
     res.alternatives = {}
-    for i = 2, math.min(#points, 4) do
-        local p = points[i]
+    local pool = {}
+    for i = 1, math.min(#points, 4) do pool[i] = points[i] end
+    for i = 2, #pool do
+        local p = pool[i]
         res.alternatives[#res.alternatives + 1] = {
             label = fmt("%s (%s)", p.label or "?", p.sameMap and yardsText(p.yards) or TG.ZoneName(p.zoneMap or p.mapID)),
-            point = p, category = category,
+            point = p, category = category, pool = pool,
         }
     end
     if best.viaInn then res.notes[#res.notes + 1] = (WT.L and WT.L.NOTE_MAILBOX_INN) or "Почтовый ящик стоит у входа в таверну." end
@@ -729,8 +731,10 @@ local function evaluate(norm, ctx)
             if best.sub and best.sub ~= "" then title = title .. " <" .. best.sub .. ">" end
             local res = NE.RouteToPointResult(best, title, ctx, "npc")
             res.alternatives = {}
-            for i = 2, #found do
-                res.alternatives[#res.alternatives + 1] = { label = tostring(found[i].label), point = found[i] }
+            local pool = {}
+            for i = 1, math.min(#found, 4) do pool[i] = found[i] end
+            for i = 2, #pool do
+                res.alternatives[#res.alternatives + 1] = { label = tostring(pool[i].label), point = pool[i], pool = pool }
             end
             if best.friendly == false then res.notes[#res.notes + 1] = (WT.L and WT.L.NOTE_HOSTILE_NPC) or "Враждебный NPC." end
             if (best.spawnCount or 1) > 1 then res.notes[#res.notes + 1] = fmt((WT.L and WT.L.NOTE_SPAWNS_FMT) or "Точек появления: %d", best.spawnCount) end
@@ -851,9 +855,29 @@ function NE.Alternative(alt, opts)
     end
     if alt.point then
         local ctx = NE.Context()
+        local TG = WT.TravelGraph
         local title = alt.label
-        if alt.category then title = serviceTitle(alt.point, alt.category) end
+        if alt.category then
+            title = serviceTitle(alt.point, alt.category)
+        elseif alt.point.sub and alt.point.sub ~= "" then
+            title = tostring(alt.point.label) .. " <" .. alt.point.sub .. ">"
+        end
         local res = NE.RouteToPointResult(alt.point, title, ctx, alt.category and "service" or "npc")
+        if alt.category then res.category = alt.category end
+        if type(alt.pool) == "table" and #alt.pool > 1 then
+            res.alternatives = {}
+            for i = 1, #alt.pool do
+                local p = alt.pool[i]
+                if p ~= alt.point then
+                    local lbl = alt.category
+                        and fmt("%s (%s)", p.label or "?", p.sameMap and yardsText(p.yards) or TG.ZoneName(p.zoneMap or p.mapID))
+                        or tostring(p.label or "?")
+                    res.alternatives[#res.alternatives + 1] = {
+                        label = lbl, point = p, category = alt.category, pool = alt.pool,
+                    }
+                end
+            end
+        end
         if res.ok and not opts.noArrow then NE.Apply(res, ctx) end
         return res
     end

@@ -1,5 +1,11 @@
 # WhereTo Changelog
 
+## v1.1.2 (2026-12-13)
+- **Replaced 2-state toggle buttons with explicit one-way selector buttons across the entire UI:**
+  - **Explicit 2-button route mode selector (`[By Ground/Ship]` + `[Via Flight]` / `[Своим ходом]` + `[Через полётку]`):** Both mode buttons are now shown side-by-side below the route header whenever a flight path alternative exists. Clicking `[Своим ходом]` always enables ground/ship routing; clicking `[Через полётку]` always enables flight-master routing; the active mode button displays a green checkmark and emerald-teal highlight, and clicking an already-active mode button keeps it ON without flipping off.
+  - **One-way `[Refine]` / `[Уточнить]` button + explicit `[X]` cancel button:** Clicking `[Refine]` always opens and focuses the inline coordinate/note input without toggling it shut or wiping typed text; added a dedicated `[X]` button next to `[OK]` to close the input row.
+  - **Uniform active-selection indicator across tabs, quick service chips, active route step arrows, and persistent alternative target pools:** Active tabs (`Quests` / `Places`), active service chips (`Repair`..`Weapons`), and the active step's `[Arrow]` button now display an unmistakable active highlight, and clicking alternative service/NPC candidates preserves the full candidate pool so you can switch back and forth freely.
+
 ## v1.1.1 (2026-12-13)
 - **Fixed missing-glyph `▯` squares in WoW Forever / Russian `FRIZQT__.TTF` font:** replaced unsupported Unicode symbols (`·`, `→`, `✦`, `▲`, `▼`, `✓`, `⚠`, `×`, `’`) across all UI strings, route titles (`Портал в Дарнас`, `Полётка: ... -> ...`), list pagers (`^ Выше`, `v Ещё`), context header, and footer prerequisite badges (now rendered with crisp native Blizzard `ReadyCheck` icons and `•` bullets).
 - **Expanded underground Rogue/Warlock trainer coverage (`OverridesDB.lua`):** added `Erion Shadewhisper` (`#4214`, `[34.5, 25.9]`) and `Kyrai` (`#3561`) inside Darnassus's Cenarion Enclave hollow tree burrow (`[31.8, 16.7]`), `Osborne the Night Man` (`#918`) in Stormwind SI:7 courtyard, and `Zevrost` (`#3326`) / `Gan'rul Bloodeye` (`#5875`) in Orgrimmar's Cleft of Shadow.

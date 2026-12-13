@@ -1,4 +1,4 @@
--- WhereTo.lua — WhereTo v1.1.1 («Куда идти») — Azeroth & WoW Forever GPS Navigator
+-- WhereTo.lua — WhereTo v1.1.2 («Куда идти») — Azeroth & WoW Forever GPS Navigator
 -- Resizable main window, Mini-Tracker HUD, compact floating button, refinement bar, prerequisite checker, slash commands
 -- (/kuda, /куда, /wt, /whereto, /wtway, /kudaway), and automatic cross-zone arrow switching.
 -- ZERO UI reloads, ZERO Blizzard UI taint (Midnight 16001 compliant).
@@ -8,7 +8,7 @@ ns = ns or {}
 local WT = _G.WhereTo or {}
 _G.WhereTo = WT
 
-WT.VERSION = "1.1.1"
+WT.VERSION = "1.1.2"
 -- Custom packaged icon + safe Blizzard texture escapes (WoW fonts have no emoji glyphs).
 WT.ICON = "|TInterface\\AddOns\\WhereTo\\Media\\Icon:14:14|t"
 WT.ICON_TEXT = WT.ICON
@@ -96,6 +96,36 @@ local function Button(parent, label, w, h)
     return b
 end
 
+--- Visually mark a selector button as ON (active) or OFF. Clicking a selector button always turns its option ON.
+local function SetButtonActive(b, active)
+    if not b then return end
+    active = active and true or false
+    b._active = active
+    if not b.activeFill then
+        local fill = b:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", 2, -2)
+        fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        fill:SetColorTexture(0.0, 0.55, 0.42, 0.34)
+        b.activeFill = fill
+        local bar = b:CreateTexture(nil, "OVERLAY")
+        bar:SetPoint("BOTTOMLEFT", 2, 1)
+        bar:SetPoint("BOTTOMRIGHT", -2, 1)
+        bar:SetHeight(2)
+        bar:SetColorTexture(0.0, 0.96, 0.74, 0.98)
+        b.activeBar = bar
+    end
+    if active then
+        b.activeFill:Show()
+        b.activeBar:Show()
+        if b.LockHighlight then b:LockHighlight() end
+    else
+        b.activeFill:Hide()
+        b.activeBar:Hide()
+        if b.UnlockHighlight then b:UnlockHighlight() end
+    end
+end
+UI.SetButtonActive = SetButtonActive
+
 --------------------------------------------------------------------------------
 -- Main window (zero raw ScrollFrame — 100% direct clickable buttons, zero taint)
 --------------------------------------------------------------------------------
@@ -149,9 +179,10 @@ function UI.RefreshLocaleLabels()
     UI.resetOverrideBtn:SetText(loc.BTN_RESET_OVERRIDE)
     UI.exportBtn:SetText(loc.BTN_EXPORT)
     UI.refineOkBtn:SetText(loc.BTN_OK)
-    if UI.lastResult and UI.lastResult.hasFlightOption then
-        UI.flightBtn:SetText(UI.lastResult.usingFlight and loc.BTN_FLIGHT_OFF or loc.BTN_FLIGHT_ON)
-    end
+    if UI.refineCancelBtn then UI.refineCancelBtn:SetText(loc.BTN_CANCEL) end
+    UI.SyncModeButtons(UI.lastResult)
+    UI.UpdateTabHighlights()
+    UI.UpdateChipHighlights(UI.lastResult)
     if UI.floatLabel then UI.floatLabel:SetText(WT.ICON .. " " .. loc.FLOAT_LABEL) end
     UI.RefreshMiniLabels()
     UI.UpdatePrereqBadge()
@@ -205,7 +236,53 @@ function UI.LayoutRefineBar()
     end
     if UI.refineEditRow then
         UI.refineEditRow:SetSize(UI.RIGHT_W, 22)
-        UI.refineEdit:SetSize(UI.RIGHT_W - 62, 20)
+        UI.refineEdit:SetSize(UI.RIGHT_W - 92, 20)
+    end
+end
+
+function UI.LayoutModeBar()
+    if not UI.modeBar then return end
+    local bw = math.min(164, math.max(110, math.floor((UI.RIGHT_W - 14) / 2)))
+    UI.modeBar:SetSize(UI.RIGHT_W - 8, 20)
+    UI.groundBtn:SetSize(bw, 20)
+    UI.flightBtn:SetSize(bw, 20)
+end
+
+function UI.SyncModeButtons(res)
+    if not UI.modeBar then return end
+    local loc = L()
+    if res and res.ok and res.hasFlightOption then
+        local fly = res.usingFlight and true or false
+        UI.groundBtn:SetText((not fly) and (WT.ICON_OK .. " |cFF00FFAA" .. loc.BTN_FLIGHT_OFF .. "|r") or loc.BTN_FLIGHT_OFF)
+        UI.flightBtn:SetText(fly and (WT.ICON_OK .. " |cFF00FFAA" .. loc.BTN_FLIGHT_ON .. "|r") or loc.BTN_FLIGHT_ON)
+        SetButtonActive(UI.groundBtn, not fly)
+        SetButtonActive(UI.flightBtn, fly)
+        UI.LayoutModeBar()
+        UI.modeBar:Show()
+        UI.groundBtn:Show()
+        UI.flightBtn:Show()
+    else
+        SetButtonActive(UI.groundBtn, false)
+        SetButtonActive(UI.flightBtn, false)
+        UI.groundBtn:SetText(loc.BTN_FLIGHT_OFF)
+        UI.flightBtn:SetText(loc.BTN_FLIGHT_ON)
+        UI.modeBar:Hide()
+        UI.groundBtn:Hide()
+        UI.flightBtn:Hide()
+    end
+end
+
+function UI.UpdateTabHighlights()
+    SetButtonActive(UI.tabQuests, UI.tab == "quests")
+    SetButtonActive(UI.tabPlaces, UI.tab == "places")
+end
+
+function UI.UpdateChipHighlights(res)
+    if not UI.chips then return end
+    local activeCat = (res and res.ok and res.kind == "service" and res.category) or nil
+    for i = 1, #CHIP_DEFS do
+        local b = UI.chips[i]
+        if b then SetButtonActive(b, activeCat == CHIP_DEFS[i].key) end
     end
 end
 
@@ -241,6 +318,7 @@ function UI.Relayout(w, h, fromSizeEvent)
         UI.stepRows[i].text:SetWidth(RW - 106)
     end
     UI.footer:SetSize(W - 24, 16)
+    UI.LayoutModeBar()
     UI.LayoutRefineBar()
     UI._inRelayout = false
     UI.RenderListSlots()
@@ -511,16 +589,33 @@ function UI.Create()
     allBtn:Hide()
     UI.allBtn = allBtn
 
-    -- [Через полётку] / [Своим ходом] (shown when the route has a flight alternative)
-    local flightBtn = Button(right, loc.BTN_FLIGHT_ON, 104, 20)
-    flightBtn:SetPoint("RIGHT", allBtn, "LEFT", -2, 0)
-    flightBtn:SetScript("OnClick", function() UI.ToggleFlight() end)
+    -- Explicit 2-button route mode selector: [Своим ходом] [Через полётку] (each button turns its mode ON)
+    local modeBar = CreateFrame("Frame", nil, right)
+    modeBar:SetSize(RIGHT_W - 8, 20)
+    modeBar:SetPoint("TOPLEFT", cs, "BOTTOMLEFT", 0, -5)
+    modeBar:Hide()
+    UI.modeBar = modeBar
+
+    local groundBtn = Button(modeBar, loc.BTN_FLIGHT_OFF, 148, 20)
+    groundBtn:SetPoint("LEFT", modeBar, "LEFT", 0, 0)
+    groundBtn:SetScript("OnClick", function() UI.SetFlightMode(false) end)
+    groundBtn:SetScript("OnEnter", function(self)
+        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L().TT_FLIGHT_OFF, 1, 1, 1); GameTooltip:Show() end
+    end)
+    groundBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    groundBtn:Hide()
+    UI.groundBtn = groundBtn
+
+    local flightBtn = Button(modeBar, loc.BTN_FLIGHT_ON, 148, 20)
+    flightBtn:SetPoint("LEFT", groundBtn, "RIGHT", 6, 0)
+    flightBtn:SetScript("OnClick", function() UI.SetFlightMode(true) end)
     flightBtn:SetScript("OnEnter", function(self)
-        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L().TT_FLIGHT, 1, 1, 1); GameTooltip:Show() end
+        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L().TT_FLIGHT_ON, 1, 1, 1); GameTooltip:Show() end
     end)
     flightBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     flightBtn:Hide()
     UI.flightBtn = flightBtn
+    UI.LayoutModeBar()
 
     local stepPrevBtn = Button(right, "^", 24, 20)
     stepPrevBtn:SetPoint("RIGHT", allBtn, "LEFT", -2, 0)
@@ -568,7 +663,7 @@ function UI.Create()
     end
     UI.entranceBtn = barButton("BTN_ENTRANCE_HERE", "TT_ENTRANCE_HERE", function() UI.DoMarkEntrance() end)
     UI.exactBtn = barButton("BTN_EXACT_HERE", "TT_EXACT_HERE", function() UI.DoMarkExact() end)
-    UI.refineBtn = barButton("BTN_REFINE", "TT_REFINE", function() UI.ToggleRefineInput() end)
+    UI.refineBtn = barButton("BTN_REFINE", "TT_REFINE", function() UI.OpenRefineInput() end)
     UI.resetOverrideBtn = barButton("BTN_RESET_OVERRIDE", "TT_RESET_OVERRIDE", function() UI.DoResetOverride() end)
     UI.exportBtn = barButton("BTN_EXPORT", "TT_EXPORT", function() UI.ShowExportDialog() end)
     UI.resetOverrideBtn:Hide()
@@ -580,20 +675,24 @@ function UI.Create()
     editRow:Hide()
     UI.refineEditRow = editRow
     local edit = CreateFrame("EditBox", nil, editRow, "InputBoxTemplate")
-    edit:SetSize(RIGHT_W - 62, 20)
+    edit:SetSize(RIGHT_W - 92, 20)
     edit:SetPoint("LEFT", editRow, "LEFT", 6, 0)
     edit:SetAutoFocus(false)
     edit:SetMaxLetters(160)
     edit:SetScript("OnEnterPressed", function(self) UI.SubmitRefine(self:GetText()) end)
     edit:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
-        UI.ToggleRefineInput(false)
+        UI.CloseRefineInput()
     end)
     UI.refineEdit = edit
-    local okBtn = Button(editRow, loc.BTN_OK, 46, 20)
+    local okBtn = Button(editRow, loc.BTN_OK, 44, 20)
     okBtn:SetPoint("LEFT", edit, "RIGHT", 6, 0)
     okBtn:SetScript("OnClick", function() UI.SubmitRefine(edit:GetText()) end)
     UI.refineOkBtn = okBtn
+    local cancelBtn = Button(editRow, loc.BTN_CANCEL, 26, 20)
+    cancelBtn:SetPoint("LEFT", okBtn, "RIGHT", 4, 0)
+    cancelBtn:SetScript("OnClick", function() UI.CloseRefineInput() end)
+    UI.refineCancelBtn = cancelBtn
     UI.LayoutRefineBar()
 
     -- Footer bar: version + clickable Prerequisite Status Badge
@@ -651,6 +750,7 @@ function UI.Create()
     end)
 
     UI.tab = "quests"
+    UI.UpdateTabHighlights()
     UI.UpdateContextBar()
     UI.ShowHint()
     return f
@@ -663,7 +763,8 @@ function UI.ShowHint()
     UI.cardSub:SetText(loc.HINT_SUB)
     UI.pill:Hide()
     UI.allBtn:Hide()
-    if UI.flightBtn then UI.flightBtn:Hide() end
+    UI.SyncModeButtons(nil)
+    UI.UpdateChipHighlights(nil)
     if UI.stepPrevBtn then UI.stepPrevBtn:Hide() end
     if UI.stepNextBtn then UI.stepNextBtn:Hide() end
     UI.UpdateRefineBar(nil)
@@ -768,6 +869,7 @@ function UI.SetTab(tab)
     UI.tab = tab
     DB().lastTab = tab
     UI.listOffset = 0
+    UI.UpdateTabHighlights()
     UI.RefreshList()
 end
 
@@ -778,6 +880,7 @@ function UI.RefreshList()
     local quests = WT.ServiceFinder.GetActiveQuests()
     if UI.tabQuests then UI.tabQuests:SetText(WT.ICON_QUEST .. " " .. loc.TAB_QUESTS .. " (" .. #quests .. ")") end
     if UI.tabPlaces then UI.tabPlaces:SetText(WT.ICON_PLACE .. " " .. loc.TAB_PLACES) end
+    UI.UpdateTabHighlights()
 
     if UI.selectedQuestID and UI.selectedQuestID > 0 then
         local stillHere = false
@@ -921,13 +1024,14 @@ function UI.Render(res, keepStepOffset)
     UI.lastResult = res
     UI.HideSteps()
     UI.UpdatePrereqBadge()
-    if not res then UI.UpdateRefineBar(nil); return end
+    UI.UpdateChipHighlights(res)
+    if not res then UI.SyncModeButtons(nil); UI.UpdateRefineBar(nil); return end
     if not res.ok then
         UI.cardTitle:SetText(loc.NOT_FOUND)
         UI.cardSub:SetText(tostring(res.message or ""))
         UI.pill:Hide()
         UI.allBtn:Hide()
-        UI.flightBtn:Hide()
+        UI.SyncModeButtons(nil)
         if UI.stepPrevBtn then UI.stepPrevBtn:Hide() end
         if UI.stepNextBtn then UI.stepNextBtn:Hide() end
         UI.UpdateRefineBar(nil)
@@ -936,7 +1040,7 @@ function UI.Render(res, keepStepOffset)
     local totalSteps = #res.steps
     local maxOffset = math.max(0, totalSteps - SLOTS)
     local hasPager = totalSteps > SLOTS
-    local btnReserve = 12 + ((totalSteps > 1) and 112 or 0) + (res.hasFlightOption and 106 or 0) + (hasPager and 52 or 0)
+    local btnReserve = 12 + ((totalSteps > 1) and 112 or 0) + (hasPager and 52 or 0)
     UI.cardTitle:SetWidth(math.max(90, RIGHT_W - btnReserve))
     UI.cardTitle:SetText(tostring(res.title))
     local sub = string.format("%s — [%s, %s]", tostring(res.zoneName or "?"), f1(res.x), f1(res.y))
@@ -956,16 +1060,8 @@ function UI.Render(res, keepStepOffset)
     end
     if #res.steps > 1 then UI.allBtn:Show() else UI.allBtn:Hide() end
 
-    -- [Через полётку] / [Своим ходом] next to [Все точки]
     UI.stepPrevBtn:ClearAllPoints()
-    if res.hasFlightOption then
-        UI.flightBtn:SetText(res.usingFlight and loc.BTN_FLIGHT_OFF or loc.BTN_FLIGHT_ON)
-        UI.flightBtn:Show()
-        UI.stepPrevBtn:SetPoint("RIGHT", UI.flightBtn, "LEFT", -2, 0)
-    else
-        UI.flightBtn:Hide()
-        UI.stepPrevBtn:SetPoint("RIGHT", UI.allBtn, "LEFT", -2, 0)
-    end
+    UI.stepPrevBtn:SetPoint("RIGHT", UI.allBtn, "LEFT", -2, 0)
 
     if not keepStepOffset then
         if idx and idx > SLOTS then
@@ -987,8 +1083,23 @@ function UI.Render(res, keepStepOffset)
     local titleH = (type(rawTitleH) == "number" and rawTitleH > 0) and math.ceil(rawTitleH) or 18
     local rawSubH = UI.cardSub.GetStringHeight and UI.cardSub:GetStringHeight()
     local subH = (type(rawSubH) == "number" and rawSubH > 0) and math.ceil(rawSubH) or 14
-    local y = -(6 + titleH + 4 + subH + (UI.pill:IsShown() and 31 or 8))
-    if y > -76 then y = -76 end
+    local headerY = -(6 + titleH + 4 + subH)
+    if res.hasFlightOption then
+        UI.modeBar:ClearAllPoints()
+        UI.modeBar:SetPoint("TOPLEFT", UI.right, "TOPLEFT", 8, headerY - 5)
+        UI.SyncModeButtons(res)
+        headerY = headerY - 25
+    else
+        UI.SyncModeButtons(nil)
+    end
+    if UI.pill:IsShown() then
+        UI.pill:ClearAllPoints()
+        UI.pill:SetPoint("TOPLEFT", UI.right, "TOPLEFT", 6, headerY - 5)
+        headerY = headerY - 27
+    end
+    local y = headerY - 6
+    if not res.hasFlightOption and y > -76 then y = -76 end
+    local compactStepCap = (res.hasFlightOption and UI.H < 400) and 43 or 68
     local startIdx = (UI.stepOffset or 0) + 1
     local stopIdx = math.min(totalSteps, startIdx + SLOTS - 1)
     local slot = 0
@@ -1007,13 +1118,14 @@ function UI.Render(res, keepStepOffset)
         row.text:SetText(line)
         local rawH = row.text.GetStringHeight and row.text:GetStringHeight()
         local textH = (type(rawH) == "number") and rawH or 0
-        local minH = (s.note and s.note ~= "") and 50 or 38
-        local hgt = math.min(68, math.max(minH, math.ceil(textH) + 10))
+        local minH = (s.note and s.note ~= "") and math.min(50, compactStepCap) or 38
+        local hgt = math.min(compactStepCap, math.max(minH, math.ceil(textH) + 10))
         row:SetHeight(hgt)
         row.bg:SetColorTexture(0.05, active and 0.30 or 0.15, active and 0.18 or 0.17, 0.88)
         row.stepIndex = i
         row.arrowBtn.stepIndex = i
-        row.arrowBtn:SetText(WT.ICON_ARROW .. " " .. loc.BTN_STEP_ARROW)
+        row.arrowBtn:SetText((active and WT.ICON_OK or WT.ICON_ARROW) .. " " .. loc.BTN_STEP_ARROW)
+        SetButtonActive(row.arrowBtn, active)
         row:Show()
         y = y - hgt - 3
     end
@@ -1038,9 +1150,18 @@ function UI.Render(res, keepStepOffset)
         local x = 8
         for i = 1, math.min(#alts, 5) do
             local b = getAltButton(i)
-            b.alt = alts[i]
-            local label = tostring(alts[i].label)
+            local alt = alts[i]
+            b.alt = alt
+            local label = tostring(alt.label)
+            local isCurrentAlt = false
+            if alt.questID and res.kind == "quest" and alt.point then
+                local p = alt.point
+                isCurrentAlt = (alt.questMode == res.mode)
+                    and ((p.npcId and p.npcId == res.npcId) or (p.objectId and p.objectId == res.objectId))
+                    and true or false
+            end
             b:SetText(label)
+            SetButtonActive(b, isCurrentAlt)
             local w = math.min(205, 22 + 6 * WT.TextSearch.Len(label))
             b:SetWidth(w)
             if x + w > RIGHT_W then x = 8; y = y - 22 end
@@ -1058,9 +1179,11 @@ function UI.UpdateRefineBar(res)
     if not res or not res.ok then
         UI.refineBar:Hide()
         if UI.refineEditRow then UI.refineEditRow:Hide() end
+        SetButtonActive(UI.refineBtn, false)
         return
     end
     UI.refineBar:Show()
+    SetButtonActive(UI.refineBtn, UI.refineEditRow and UI.refineEditRow:IsShown())
     UI.resetOverrideBtn:SetShown(res.hasUserOverride and true or false)
     UI.exportBtn:SetShown(next(DB().userOverrides or {}) ~= nil)
     UI.LayoutRefineBar()
@@ -1202,14 +1325,27 @@ local function afterRefine(res)
     UI.UpdateMini()
 end
 
---- [Через полётку] / [Своим ходом]
+--- Explicit mode activation: UI.SetFlightMode(false) = [Своим ходом], UI.SetFlightMode(true) = [Через полётку].
+--- Clicking an already-active mode button keeps it ON (never flips to the opposite state).
+function UI.SetFlightMode(useFlight)
+    local want = useFlight and true or false
+    local res = currentResult()
+    if not res or not res.hasFlightOption then return nil end
+    local changed = (res.usingFlight ~= want)
+    WT.Engine.ToggleFlightMode(res, want)
+    if changed then
+        WT.Print(res.usingFlight and L().FLIGHT_MODE_ON or L().FLIGHT_MODE_OFF)
+    end
+    afterRefine(res)
+    return res
+end
+
+--- Programmatic helper (requires explicit boolean when called from UI; nil flips only for legacy callers).
 function UI.ToggleFlight(forceBool)
     local res = currentResult()
     if not res or not res.hasFlightOption then return nil end
-    WT.Engine.ToggleFlightMode(res, forceBool)
-    WT.Print(res.usingFlight and L().FLIGHT_MODE_ON or L().FLIGHT_MODE_OFF)
-    afterRefine(res)
-    return res
+    if forceBool ~= nil then return UI.SetFlightMode(forceBool) end
+    return UI.SetFlightMode(not res.usingFlight)
 end
 
 --- [Вход здесь]
@@ -1238,18 +1374,28 @@ function UI.DoMarkExact(res)
     return ok, keyOrErr
 end
 
---- [Уточнить]: toggle the inline EditBox above the refinement bar.
+--- [Уточнить]: open and focus the inline EditBox above the refinement bar (one-way ON; [X] or Esc closes).
+function UI.OpenRefineInput()
+    return UI.ToggleRefineInput(true)
+end
+
+function UI.CloseRefineInput()
+    return UI.ToggleRefineInput(false)
+end
+
 function UI.ToggleRefineInput(show)
     if not UI.refineEditRow then return false end
-    if show == nil then show = not UI.refineEditRow:IsShown() end
+    if show == nil then show = true end
     if show then
+        local wasShown = UI.refineEditRow:IsShown()
         UI.refineEditRow:Show()
-        UI.refineEdit:SetText("")
+        if not wasShown and not UI.refineEdit.__keepText then UI.refineEdit:SetText("") end
         UI.refineEdit:SetFocus()
     else
         UI.refineEditRow:Hide()
         UI.refineEdit:ClearFocus()
     end
+    SetButtonActive(UI.refineBtn, show)
     if UI.lastResult and UI.lastResult.ok then UI.Render(UI.lastResult, true) end
     return show
 end
@@ -1278,6 +1424,7 @@ function UI.SubmitRefine(text, res)
         UI.refineEdit:ClearFocus()
         UI.refineEditRow:Hide()
     end
+    SetButtonActive(UI.refineBtn, false)
     afterRefine(res)
     return true, kind, key
 end

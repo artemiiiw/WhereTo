@@ -1,4 +1,4 @@
--- Locale.lua — WhereTo v1.1.1 (Azeroth & WoW Forever GPS Navigator)
+-- Locale.lua — WhereTo v1.1.2 (Azeroth & WoW Forever GPS Navigator)
 -- Bilingual localization: native Russian (ruRU) and English (enUS / international fallback).
 -- Pure Lua 5.1, zero external dependencies, zero Blizzard UI taint.
 
@@ -15,7 +15,7 @@ local RU = {
     CLEAR_BTN = "Сброс стрелки",
     RESET_CTX_BTN = "x Произвольный",
     GO_BTN_FIND = "Найти / Стрелка",
-    GO_BTN_ASK = "Показать / Стрелка",
+    GO_BTN_ASK = "Найти / Стрелка",
     TAB_QUESTS = "Квесты",
     TAB_PLACES = "Места",
     FREE_MODE_ROW = "|cFF00FFAA* Произвольный запрос|r",
@@ -98,16 +98,18 @@ local RU = {
     PREREQ_Q_OK = "  |cFF33FF66[OK]|r Questie — подключён",
     PREREQ_Q_OPT = "  |cFFAAAAAA[Инфо]|r Questie — не загружен (встроенная таблица 1066 зон WhereTo активна)",
     PREREQ_BADGE_OK = "|cFF33FF66QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t • TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t|r",
-    -- v1.1.0: flight toggle
+    -- v1.1.2: explicit 2-button route mode selector (never a 2-state toggle)
     BTN_FLIGHT_ON = "Через полётку",
     BTN_FLIGHT_OFF = "Своим ходом",
-    FLIGHT_MODE_ON = "Маршрут через полётку (если точка полёта уже открыта).",
-    FLIGHT_MODE_OFF = "Маршрут своим ходом (пешком / корабли / поезд).",
+    FLIGHT_MODE_ON = "Включён маршрут через полётку (если точка полёта уже открыта).",
+    FLIGHT_MODE_OFF = "Включён маршрут своим ходом (пешком / корабли / поезд).",
     FLIGHT_STEP_TITLE_FMT = "Полётка: %s -> %s",
     FLIGHT_STEP_NOTE_FMT = "Лети на {mount} до точки: %s (если маршрут уже открыт)",
     FLIGHT_MOUNT_ALLIANCE = "грифоне",
     FLIGHT_MOUNT_HORDE = "ветрокрыле",
-    TT_FLIGHT = "Переключить маршрут: через мастера полётов / своим ходом",
+    TT_FLIGHT_ON = "Включить маршрут через мастера полётов",
+    TT_FLIGHT_OFF = "Включить маршрут своим ходом (пешком / корабли / поезд)",
+    TT_FLIGHT = "Выбор маршрута: своим ходом или через мастера полётов",
     -- v1.1.0: refinement bar (Layer 3 user overrides)
     BTN_ENTRANCE_HERE = "Вход здесь",
     BTN_EXACT_HERE = "Это здесь",
@@ -115,6 +117,7 @@ local RU = {
     BTN_RESET_OVERRIDE = "Сброс",
     BTN_EXPORT = "Экспорт",
     BTN_OK = "OK",
+    BTN_CANCEL = "X",
     TT_ENTRANCE_HERE = "Встань у входа (пещера, дверь, лестница) и нажми — точка станет шагом маршрута",
     TT_EXACT_HERE = "Встань рядом с целью и нажми — цель переедет сюда (возьмёт NPC из твоей цели, если выбран)",
     TT_REFINE = "Впиши «31.8 16.7 вход под корнями», «#1457 31.8 16.7» или просто заметку «на 2 этаже слева»",
@@ -163,7 +166,7 @@ local EN = {
     CLEAR_BTN = "Clear Arrow",
     RESET_CTX_BTN = "x Free Search",
     GO_BTN_FIND = "Find / Arrow",
-    GO_BTN_ASK = "Route / Arrow",
+    GO_BTN_ASK = "Find / Arrow",
     TAB_QUESTS = "Quests",
     TAB_PLACES = "Places",
     FREE_MODE_ROW = "|cFF00FFAA* Free Search|r",
@@ -246,16 +249,18 @@ local EN = {
     PREREQ_Q_OK = "  |cFF33FF66[OK]|r Questie — loaded",
     PREREQ_Q_OPT = "  |cFFAAAAAA[Info]|r Questie — not loaded (WhereTo built-in 1,066-area table active)",
     PREREQ_BADGE_OK = "|cFF33FF66QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t • TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t|r",
-    -- v1.1.0: flight toggle
+    -- v1.1.2: explicit 2-button route mode selector (never a 2-state toggle)
     BTN_FLIGHT_ON = "Via Flight",
     BTN_FLIGHT_OFF = "By Ground/Ship",
-    FLIGHT_MODE_ON = "Route via flight path (if the flight point is already unlocked).",
-    FLIGHT_MODE_OFF = "Route by ground (walking / ships / tram).",
+    FLIGHT_MODE_ON = "Flight path mode enabled (if the flight point is already unlocked).",
+    FLIGHT_MODE_OFF = "Ground/ship mode enabled (walking / ships / tram).",
     FLIGHT_STEP_TITLE_FMT = "Flight Path: %s -> %s",
     FLIGHT_STEP_NOTE_FMT = "Fly to %s (if flight path is unlocked)",
     FLIGHT_MOUNT_ALLIANCE = "gryphon",
     FLIGHT_MOUNT_HORDE = "wind rider",
-    TT_FLIGHT = "Switch route: via flight master / by ground",
+    TT_FLIGHT_ON = "Enable routing via flight master",
+    TT_FLIGHT_OFF = "Enable routing by ground, ship, or tram",
+    TT_FLIGHT = "Select route mode: by ground/ship or via flight master",
     -- v1.1.0: refinement bar (Layer 3 user overrides)
     BTN_ENTRANCE_HERE = "Entrance Here",
     BTN_EXACT_HERE = "Exact Spot",
@@ -263,6 +268,7 @@ local EN = {
     BTN_RESET_OVERRIDE = "Reset",
     BTN_EXPORT = "Export",
     BTN_OK = "OK",
+    BTN_CANCEL = "X",
     TT_ENTRANCE_HERE = "Stand at the entrance (cave, door, stairs) and click — it becomes a route step",
     TT_EXACT_HERE = "Stand next to the target and click — the target moves here (uses your targeted NPC if any)",
     TT_REFINE = "Type \"31.8 16.7 entrance under roots\", \"#1457 31.8 16.7\" or just a note \"2nd floor, left\"",
