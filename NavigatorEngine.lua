@@ -1,7 +1,7 @@
 -- NavigatorEngine.lua — WhereTo v1.1.0
 -- Единый планировщик: свободный текст / быстрые кнопки / клик по квесту / клик по месту / `/ai <запрос>`
 --   TextSearch (разбор) + ServiceFinder (QuestieDB) + TravelGraph (маршрут) + C_QuestLog
---   → результат (карточка маршрута) → TomTomBridge (стрелка сразу).
+--   -> результат (карточка маршрута) -> TomTomBridge (стрелка сразу).
 
 local addonName, ns = ...
 ns = ns or {}
@@ -358,7 +358,7 @@ function NE.FormatChat(res)
         return lines
     end
     local head = fmt("%s — %s [%s, %s]", tostring(res.title), tostring(res.zoneName or "?"), f1(res.x), f1(res.y))
-    if res.yards then head = head .. " · " .. yardsText(res.yards) end
+    if res.yards then head = head .. " • " .. yardsText(res.yards) end
     lines[#lines + 1] = head
     if #res.steps > 1 then
         for i = 1, #res.steps do
@@ -542,7 +542,7 @@ function NE.RouteToQuest(questID, forceTurnIn, ctx, focusOpt)
     for i = 1, #bd.objectives do
         local ob = bd.objectives[i]
         if ob.best and #res.alternatives < 4 then
-            local mark = ob.finished and "✓ " or ""
+            local mark = ob.finished and "[OK] " or ""
             res.alternatives[#res.alternatives + 1] = {
                 label = mark .. tostring(ob.name),
                 point = ob.best, questID = questID, questMode = "objective",

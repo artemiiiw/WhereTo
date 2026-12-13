@@ -1,5 +1,10 @@
 # WhereTo Changelog
 
+## v1.1.1 (2026-12-13)
+- **Fixed missing-glyph `▯` squares in WoW Forever / Russian `FRIZQT__.TTF` font:** replaced unsupported Unicode symbols (`·`, `→`, `✦`, `▲`, `▼`, `✓`, `⚠`, `×`, `’`) across all UI strings, route titles (`Портал в Дарнас`, `Полётка: ... -> ...`), list pagers (`^ Выше`, `v Ещё`), context header, and footer prerequisite badges (now rendered with crisp native Blizzard `ReadyCheck` icons and `•` bullets).
+- **Expanded underground Rogue/Warlock trainer coverage (`OverridesDB.lua`):** added `Erion Shadewhisper` (`#4214`, `[34.5, 25.9]`) and `Kyrai` (`#3561`) inside Darnassus's Cenarion Enclave hollow tree burrow (`[31.8, 16.7]`), `Osborne the Night Man` (`#918`) in Stormwind SI:7 courtyard, and `Zevrost` (`#3326`) / `Gan'rul Bloodeye` (`#5875`) in Orgrimmar's Cleft of Shadow.
+- **Dynamic 2-line card header layout:** route step rows now position dynamically below wrapped 2-line NPC titles + subtitle + green active-arrow pill so long titles never crowd Step 1.
+
 ## v1.1.0 (2026-12-13)
 - **3-layer micro-navigation**: your own refinements (`WhereToDB.userOverrides`) > built-in `OverridesDB.lua` (caves, burrows, cellars, multi-floor houses, WoW Forever Zephras Isle) > QuestieDB. Same-map routes now get entrance steps too (e.g. Darnassus rogue trainer via the Hollow Tree Burrow entrance); steps you have already passed are skipped.
 - Stormwind Forever/Classic layout auto-detection (Slaughtered Lamb basement entrance on both).

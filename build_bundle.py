@@ -7,7 +7,7 @@ import zipfile
 SRC_DIR = pathlib.Path("/Users/mine/Documents/WOW/WhereTo")
 WOW_ADDONS = pathlib.Path("/Applications/World of Warcraft/_forever_/Interface/AddOns")
 DEST_DIR = WOW_ADDONS / "WhereTo"
-DIST_ZIP = pathlib.Path("/Users/mine/Documents/WOW/dist/WhereTo-v1.1.0.zip")
+DIST_ZIP = pathlib.Path("/Users/mine/Documents/WOW/dist/WhereTo-v1.1.1.zip")
 
 RELEASE_FILES = [
     "WhereTo.toc",

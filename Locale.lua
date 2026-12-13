@@ -1,4 +1,4 @@
--- Locale.lua — WhereTo v1.1.0 (Azeroth & WoW Forever GPS Navigator)
+-- Locale.lua — WhereTo v1.1.1 (Azeroth & WoW Forever GPS Navigator)
 -- Bilingual localization: native Russian (ruRU) and English (enUS / international fallback).
 -- Pure Lua 5.1, zero external dependencies, zero Blizzard UI taint.
 
@@ -13,24 +13,24 @@ local RU = {
     FLOAT_LABEL = "|cFF00FFAA/kuda|r",
     PREFIX = "|cFF00FFAA[WhereTo]|r ",
     CLEAR_BTN = "Сброс стрелки",
-    RESET_CTX_BTN = "× Произвольный",
+    RESET_CTX_BTN = "x Произвольный",
     GO_BTN_FIND = "Найти / Стрелка",
     GO_BTN_ASK = "Показать / Стрелка",
     TAB_QUESTS = "Квесты",
     TAB_PLACES = "Места",
-    FREE_MODE_ROW = "|cFF00FFAA✦ Произвольный запрос|r",
+    FREE_MODE_ROW = "|cFF00FFAA* Произвольный запрос|r",
     CTX_QUEST_FMT = "|cFF00FFAAКонтекст квеста:|r |cFFFFFFFF«%s»|r |cFFAAAAAA— пиши вопрос по квесту и жми Enter|r",
-    CTX_FREE = "|cFFFFD100Режим:|r |cFF00FFAA✦ Произвольный запрос|r |cFFAAAAAA— любое место, данж, NPC или сервис|r",
-    HINT_TITLE = "✦ Произвольный запрос",
+    CTX_FREE = "|cFFFFD100Режим:|r |cFF00FFAA* Произвольный запрос|r |cFFAAAAAA— любое место, данж, NPC или сервис|r",
+    HINT_TITLE = "* Произвольный запрос",
     HINT_SUB = "1) Введи куда добраться («чертоги танов», «огримар», «починка», «поезд»...) и жми Enter.\n2) Или выбери КВЕСТ слева — он станет контекстом, покажет координаты и цели!",
     QUEST_LOG_EMPTY = "|cFF999999Журнал квестов пуст|r",
     READY_TAG = "[ГОТОВ]",
     HDR_DUNGEONS = "Подземелья",
     HDR_CITIES = "Столицы",
     HDR_HUBS = "Города и транспорт",
-    BTN_UP = "▲ Выше",
-    BTN_MORE = "▼ Ещё",
-    BTN_MORE_FMT = "▼ Ещё (%d/%d)",
+    BTN_UP = "^ Выше",
+    BTN_MORE = "v Ещё",
+    BTN_MORE_FMT = "v Ещё (%d/%d)",
     BTN_ALL_PINS = "Все точки",
     BTN_STEP_ARROW = "Стрелка",
     ALT_LABEL = "Цели / варианты (клик — стрелка):",
@@ -53,11 +53,11 @@ local RU = {
     READY_LOGIN_FMT = "v%s готов. /kuda (/wt) — окно, /kuda <куда> — стрелка сразу.",
     BTN_HIDDEN_MSG = "Кнопка скрыта. Вернуть: /kuda show",
     BTN_RESET_MSG = "Кнопка возвращена наверх экрана.",
-    HELP_LINE1 = "/kuda (/куда, /wt, /whereto) — окно · /kuda <куда> — стрелка сразу (напр. /kuda починка, /kuda чертоги)",
-    HELP_LINE2 = "/kuda clear — сброс стрелки · /kuda check — проверка пререквизитов · /kuda hide|show|reset — кнопка",
+    HELP_LINE1 = "/kuda (/куда, /wt, /whereto) — окно • /kuda <куда> — стрелка сразу (напр. /kuda починка, /kuda чертоги)",
+    HELP_LINE2 = "/kuda clear — сброс стрелки • /kuda check — проверка пререквизитов • /kuda hide|show|reset — кнопка",
     HELP_LINE3 = "/wtway (/kudaway) #карта x y Название; ... — свой многошаговый маршрут",
     TT_TITLE_FMT = "WhereTo «Куда идти» v%s",
-    TT_CLICKS = "ЛКМ: открыть/закрыть · ПКМ: список мест",
+    TT_CLICKS = "ЛКМ: открыть/закрыть • ПКМ: список мест",
     TT_DRAG = "Shift + ЛКМ: перетащить кнопку",
     TT_SLASH = "/kuda <запрос> или /wt <запрос> — стрелка сразу",
     CHIP_REPAIR = "Починка",
@@ -97,13 +97,13 @@ local RU = {
     PREREQ_TT_MISS = "  |cFFFFAA00[НЕТ]|r TomTom — не найден! Используется штатная метка карты Blizzard (для 3D-стрелки установи TomTom)",
     PREREQ_Q_OK = "  |cFF33FF66[OK]|r Questie — подключён",
     PREREQ_Q_OPT = "  |cFFAAAAAA[Инфо]|r Questie — не загружен (встроенная таблица 1066 зон WhereTo активна)",
-    PREREQ_BADGE_OK = "|cFF33FF66QuestieDB ✓ · TomTom ✓|r",
+    PREREQ_BADGE_OK = "|cFF33FF66QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t • TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t|r",
     -- v1.1.0: flight toggle
     BTN_FLIGHT_ON = "Через полётку",
     BTN_FLIGHT_OFF = "Своим ходом",
     FLIGHT_MODE_ON = "Маршрут через полётку (если точка полёта уже открыта).",
     FLIGHT_MODE_OFF = "Маршрут своим ходом (пешком / корабли / поезд).",
-    FLIGHT_STEP_TITLE_FMT = "Полётка: %s → %s",
+    FLIGHT_STEP_TITLE_FMT = "Полётка: %s -> %s",
     FLIGHT_STEP_NOTE_FMT = "Лети на {mount} до точки: %s (если маршрут уже открыт)",
     FLIGHT_MOUNT_ALLIANCE = "грифоне",
     FLIGHT_MOUNT_HORDE = "ветрокрыле",
@@ -143,7 +143,7 @@ local RU = {
     TT_MINI = "Компактный трекер маршрута",
     TT_RESIZE = "Потяни, чтобы изменить размер окна",
     MINI_EXPAND = "Окно",
-    MINI_CLOSE = "×",
+    MINI_CLOSE = "X",
     MINI_PREV = "<",
     MINI_NEXT = ">",
     MINI_ARROW = "Стрелка",
@@ -153,7 +153,7 @@ local RU = {
     MINI_NO_ROUTE = "Маршрута нет — /kuda <куда>",
     SCALE_SET_FMT = "Масштаб кнопки: %d%%",
     SCALE_USAGE = "Масштаб кнопки: /kuda scale 75 | 100 | 125",
-    HELP_LINE4 = "/kuda mini — мини-трекер · /kuda scale 75|100|125 — размер кнопки · /kuda export | import <текст> — уточнения",
+    HELP_LINE4 = "/kuda mini — мини-трекер • /kuda scale 75|100|125 — размер кнопки • /kuda export | import <текст> — уточнения",
 }
 
 local EN = {
@@ -161,24 +161,24 @@ local EN = {
     FLOAT_LABEL = "|cFF00FFAA/wt|r",
     PREFIX = "|cFF00FFAA[WhereTo]|r ",
     CLEAR_BTN = "Clear Arrow",
-    RESET_CTX_BTN = "× Free Search",
+    RESET_CTX_BTN = "x Free Search",
     GO_BTN_FIND = "Find / Arrow",
     GO_BTN_ASK = "Route / Arrow",
     TAB_QUESTS = "Quests",
     TAB_PLACES = "Places",
-    FREE_MODE_ROW = "|cFF00FFAA✦ Free Search|r",
+    FREE_MODE_ROW = "|cFF00FFAA* Free Search|r",
     CTX_QUEST_FMT = "|cFF00FFAAQuest context:|r |cFFFFFFFF\"%s\"|r |cFFAAAAAA— ask about objective / turn-in & press Enter|r",
-    CTX_FREE = "|cFFFFD100Mode:|r |cFF00FFAA✦ Free Search|r |cFFAAAAAA— any zone, city, dungeon, NPC or service|r",
-    HINT_TITLE = "✦ Free Search",
+    CTX_FREE = "|cFFFFD100Mode:|r |cFF00FFAA* Free Search|r |cFFAAAAAA— any zone, city, dungeon, NPC or service|r",
+    HINT_TITLE = "* Free Search",
     HINT_SUB = "1) Type where to go (\"deadmines\", \"orgrimmar\", \"repair\", \"tram\", \"hall of thanes\"...) and press Enter.\n2) Or click any QUEST on the left to route to its nearest objective or turn-in!",
     QUEST_LOG_EMPTY = "|cFF999999Quest log is empty|r",
     READY_TAG = "[READY]",
     HDR_DUNGEONS = "Dungeons",
     HDR_CITIES = "Capitals",
     HDR_HUBS = "Towns & Transit",
-    BTN_UP = "▲ Up",
-    BTN_MORE = "▼ More",
-    BTN_MORE_FMT = "▼ More (%d/%d)",
+    BTN_UP = "^ Up",
+    BTN_MORE = "v More",
+    BTN_MORE_FMT = "v More (%d/%d)",
     BTN_ALL_PINS = "All Pins",
     BTN_STEP_ARROW = "Arrow",
     ALT_LABEL = "Objectives / alternatives (click for arrow):",
@@ -201,11 +201,11 @@ local EN = {
     READY_LOGIN_FMT = "v%s ready. /wt (/kuda) — window, /wt <target> — instant arrow.",
     BTN_HIDDEN_MSG = "Floating button hidden. Restore with: /wt show",
     BTN_RESET_MSG = "Floating button reset to top center.",
-    HELP_LINE1 = "/wt (/whereto, /kuda, /куда) — toggle window · /wt <where> — instant route & arrow (e.g. /wt repair, /wt deadmines)",
-    HELP_LINE2 = "/wt clear — clear arrow · /wt check — check prerequisites · /wt hide|show|reset — floating button",
+    HELP_LINE1 = "/wt (/whereto, /kuda, /куда) — toggle window • /wt <where> — instant route & arrow (e.g. /wt repair, /wt deadmines)",
+    HELP_LINE2 = "/wt clear — clear arrow • /wt check — check prerequisites • /wt hide|show|reset — floating button",
     HELP_LINE3 = "/wtway (/kudaway) #mapID x y Title; ... — custom multi-step route",
     TT_TITLE_FMT = "WhereTo Navigator v%s",
-    TT_CLICKS = "Left-Click: toggle window · Right-Click: places list",
+    TT_CLICKS = "Left-Click: toggle window • Right-Click: places list",
     TT_DRAG = "Shift + Left-Click: drag button",
     TT_SLASH = "/wt <query> or /kuda <query> — instant arrow",
     CHIP_REPAIR = "Repair",
@@ -245,13 +245,13 @@ local EN = {
     PREREQ_TT_MISS = "  |cFFFFAA00[MISSING]|r TomTom — not loaded! Using Blizzard map waypoint fallback (install TomTom for 3D arrow)",
     PREREQ_Q_OK = "  |cFF33FF66[OK]|r Questie — loaded",
     PREREQ_Q_OPT = "  |cFFAAAAAA[Info]|r Questie — not loaded (WhereTo built-in 1,066-area table active)",
-    PREREQ_BADGE_OK = "|cFF33FF66QuestieDB ✓ · TomTom ✓|r",
+    PREREQ_BADGE_OK = "|cFF33FF66QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t • TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t|r",
     -- v1.1.0: flight toggle
     BTN_FLIGHT_ON = "Via Flight",
     BTN_FLIGHT_OFF = "By Ground/Ship",
     FLIGHT_MODE_ON = "Route via flight path (if the flight point is already unlocked).",
     FLIGHT_MODE_OFF = "Route by ground (walking / ships / tram).",
-    FLIGHT_STEP_TITLE_FMT = "Flight Path: %s → %s",
+    FLIGHT_STEP_TITLE_FMT = "Flight Path: %s -> %s",
     FLIGHT_STEP_NOTE_FMT = "Fly to %s (if flight path is unlocked)",
     FLIGHT_MOUNT_ALLIANCE = "gryphon",
     FLIGHT_MOUNT_HORDE = "wind rider",
@@ -291,7 +291,7 @@ local EN = {
     TT_MINI = "Compact route tracker",
     TT_RESIZE = "Drag to resize the window",
     MINI_EXPAND = "Window",
-    MINI_CLOSE = "×",
+    MINI_CLOSE = "X",
     MINI_PREV = "<",
     MINI_NEXT = ">",
     MINI_ARROW = "Arrow",
@@ -301,7 +301,7 @@ local EN = {
     MINI_NO_ROUTE = "No route — /wt <where>",
     SCALE_SET_FMT = "Button scale: %d%%",
     SCALE_USAGE = "Button scale: /wt scale 75 | 100 | 125",
-    HELP_LINE4 = "/wt mini — mini tracker · /wt scale 75|100|125 — button size · /wt export | import <text> — refinements",
+    HELP_LINE4 = "/wt mini — mini tracker • /wt scale 75|100|125 — button size • /wt export | import <text> — refinements",
 }
 
 WT.LOCALES = { ruRU = RU, enUS = EN }
@@ -341,9 +341,11 @@ function WT.CheckPrerequisites()
     if hasQuestieDB and hasTomTom then
         badge = L.PREREQ_BADGE_OK
     else
-        local qPart = hasQuestieDB and "|cFF33FF66QuestieDB ✓|r" or "|cFFFFAA00QuestieDB ⚠|r"
-        local tPart = hasTomTom and "|cFF33FF66TomTom ✓|r" or "|cFFFFAA00TomTom ⚠|r"
-        badge = qPart .. " |cFF888888·|r " .. tPart
+        local okTex = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t"
+        local noTex = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t"
+        local qPart = hasQuestieDB and ("|cFF33FF66QuestieDB " .. okTex .. "|r") or ("|cFFFFAA00QuestieDB " .. noTex .. "|r")
+        local tPart = hasTomTom and ("|cFF33FF66TomTom " .. okTex .. "|r") or ("|cFFFFAA00TomTom " .. noTex .. "|r")
+        badge = qPart .. " |cFF888888•|r " .. tPart
     end
     return {
         questieDB = hasQuestieDB,

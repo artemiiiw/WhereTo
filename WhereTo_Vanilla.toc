@@ -4,7 +4,7 @@
 ## Notes: Instant Azeroth GPS navigator: multi-hop ships, trams & zeppelins, dungeon entrances, nearest services & quest routing (/wt, /kuda).
 ## Notes-ruRU: Мгновенный GPS-навигатор по Азероту: корабли, поезда, дирижабли, входы в подземелья, ближайшие сервисы и квесты (/kuda, /куда, /wt).
 ## Author: Artem (artemiiiw)
-## Version: 1.1.0
+## Version: 1.1.1
 ## Category: Map
 ## Category-ruRU: Карта
 ## IconTexture: Interface\AddOns\WhereTo\Media\Icon

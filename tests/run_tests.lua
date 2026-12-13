@@ -1297,19 +1297,19 @@ end)
 test("prerequisite diagnostic checker (/kuda check, /wt check) across all states", function()
     local pr1 = AG.CheckPrerequisites()
     ok(pr1.questieDB and pr1.tomTom and pr1.allOptimal, "all prerequisites present")
-    contains(pr1.badge, "QuestieDB ✓")
-    contains(pr1.badge, "TomTom ✓")
+    contains(pr1.badge, "QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t")
+    contains(pr1.badge, "TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t")
 
     local savedNpc, savedTT = _G.NpcDB, _G.TomTom
     _G.NpcDB = nil
     local pr2 = AG.CheckPrerequisites()
     ok(not pr2.questieDB and pr2.tomTom and not pr2.allOptimal)
-    contains(pr2.badge, "QuestieDB ⚠")
+    contains(pr2.badge, "QuestieDB |TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t")
 
     _G.TomTom = nil
     local pr3 = AG.CheckPrerequisites()
     ok(not pr3.questieDB and not pr3.tomTom and not pr3.allOptimal)
-    contains(pr3.badge, "TomTom ⚠")
+    contains(pr3.badge, "TomTom |TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t")
 
     _G.NpcDB, _G.TomTom = savedNpc, savedTT
     local pr4 = AG.Slash("check")
@@ -1368,7 +1368,7 @@ test("v1.1.0: OverridesDB loads after TravelGraph with intact NPCS / QUESTS / EN
     local n, q = 0, 0
     for _ in pairs(OD.NPCS) do n = n + 1 end
     for _ in pairs(OD.QUESTS) do q = q + 1 end
-    eq(n, 143, "OD.NPCS entries"); eq(q, 193, "OD.QUESTS entries"); eq(#OD.ENTRANCE_ZONES, 109, "ENTRANCE_ZONES")
+    eq(n, 148, "OD.NPCS entries"); eq(q, 193, "OD.QUESTS entries"); eq(#OD.ENTRANCE_ZONES, 109, "ENTRANCE_ZONES")
     near(OD.NPCS[4163].x, 36.99, 0.001); near(OD.NPCS[461].classic.x, 25.3, 0.001)
     for _, fn in ipairs({ "IsForeverStormwind", "ResetCache", "GetNpc", "GetQuest", "FindEntranceZone", "ResolveTarget" }) do
         eq(type(OD[fn]), "function", "OD." .. fn)
@@ -1538,7 +1538,7 @@ test("v1.1.0: flight toggle — Auberdine FM [36.3, 45.6] -> Rut'theran portal [
     eq(stepMaps(res), "1439,1438,1457,1457")
     local s1 = res.steps[1]
     eq(s1.kind, "flight"); near(s1.x, 36.3); near(s1.y, 45.6); eq(s1.toMapID, 1438)
-    eq(s1.title, "Полётка: Аубердин → Рут'теран")
+    eq(s1.title, "Полётка: Аубердин -> Рут'теран")
     eq(s1.note, "Лети на грифоне до точки: Рут'теран (если маршрут уже открыт)")
     near(res.steps[2].x, 55.9); near(res.steps[2].y, 90.0)
     near(res.steps[3].x, 31.8); near(res.steps[3].y, 16.7)
@@ -1560,7 +1560,7 @@ test("v1.1.0: flight toggle — Auberdine FM [36.3, 45.6] -> Rut'theran portal [
     AG.SetLocale("enUS")
     local en = E.Query("trainer")
     E.ToggleFlightMode(en, true)
-    eq(en.steps[1].title, "Flight Path: Auberdine → Rut'theran Village")
+    eq(en.steps[1].title, "Flight Path: Auberdine -> Rut'theran Village")
     eq(en.steps[1].note, "Fly to Rut'theran Village (if flight path is unlocked)")
     eq(en.steps[3].title, "Hollow Tree Burrow Entrance (under roots)")
     E.ToggleFlightMode(en, false)
@@ -1864,7 +1864,7 @@ test("v1.1.0: route card — [Через полётку]/[Своим ходом]
     click(UI.flightBtn)
     eq(UI.lastResult.usingFlight, true); eq(UI.lastResult.steps[1].kind, "flight")
     eq(UI.flightBtn:GetText(), "Своим ходом")
-    contains(UI.stepRows[1].text:GetText(), "Полётка: Аубердин → Рут'теран")
+    contains(UI.stepRows[1].text:GetText(), "Полётка: Аубердин -> Рут'теран")
     click(UI.flightBtn)
     eq(UI.lastResult.steps[1].kind, "ship"); eq(UI.flightBtn:GetText(), "Через полётку")
     _G.WhereToDB.preferFlight = nil
@@ -1955,13 +1955,37 @@ test("v1.1.0: Midnight 16001 zero-taint static scan + strict Lua 5.1 (no \\xNN, 
     eq(type(SlashCmdList.WHERETO), "function"); eq(type(SlashCmdList.WHERETOWAY), "function")
 end)
 
-test("v1.1.0: version 1.1.0 everywhere (4 .toc, WT.VERSION, build_bundle ships OverridesDB.lua)", function()
-    eq(AG.VERSION, "1.1.0")
+test("v1.1.1: version 1.1.1 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance", function()
+    eq(AG.VERSION, "1.1.1")
     for _, t in ipairs({ "WhereTo.toc", "WhereTo_Forever.toc", "WhereTo_Camelot.toc", "WhereTo_Vanilla.toc" }) do
-        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.0")
+        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.1")
     end
     local bb = readFile(ROOT .. "/build_bundle.py")
-    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.0.zip")
+    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.1.zip")
+
+    -- Static WoW FRIZQT__.TTF missing-glyph ban across runtime UI/data files
+    local bannedGlyphs = { "\194\183", "\195\151", "\226\134\146", "\226\150\178", "\226\150\188", "\226\150\182", "\226\151\128", "\226\154\160", "\226\156\147", "\226\156\166", "\226\128\153", "\226\137\164" }
+    for i = 1, #luaFiles do
+        local f = luaFiles[i]
+        if not f:find("TextSearch%.lua$") then
+            local raw = readFile(f)
+            for g = 1, #bannedGlyphs do
+                ok(not raw:find(bannedGlyphs[g], 1, true), "banned missing-font glyph #" .. g .. " in " .. f)
+            end
+        end
+    end
+
+    -- Erion Shadewhisper (#4214, [34.52, 25.93]) routes via Hollow Tree Burrow Entrance [31.8, 16.7]!
+    local od4214 = AG.OverridesDB.ResolveTarget({ mapID = 1457, x = 34.52, y = 25.93, npcId = 4214 })
+    ok(od4214 and od4214.vias and #od4214.vias == 1, "Erion #4214 has burrow via")
+    near(od4214.vias[1].x, 31.84, 0.05); near(od4214.vias[1].y, 16.69, 0.05)
+
+    -- Portal step title uses WoW-safe characters (no U+2192 square)
+    local r = AG.TravelGraph.Route({ mapID = 1439, x = 36.5, y = 45.5 }, { mapID = 1457, x = 34.52, y = 25.93, vias = od4214.vias, title = "Эрион Шепот Тени" }, { faction = "Alliance", level = 18 })
+    eq(#r.steps, 4, "4 steps Auberdine -> Erion Shadewhisper")
+    eq(r.steps[2].title, "Портал в Дарнас")
+    near(r.steps[3].x, 31.8, 0.11); near(r.steps[3].y, 16.7, 0.11)
+
     removeTrainers()
     wipeUser()
     _G.WhereToDB.preferFlight = nil

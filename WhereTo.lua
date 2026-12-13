@@ -1,4 +1,4 @@
--- WhereTo.lua — WhereTo v1.1.0 («Куда идти») — Azeroth & WoW Forever GPS Navigator
+-- WhereTo.lua — WhereTo v1.1.1 («Куда идти») — Azeroth & WoW Forever GPS Navigator
 -- Resizable main window, Mini-Tracker HUD, compact floating button, refinement bar, prerequisite checker, slash commands
 -- (/kuda, /куда, /wt, /whereto, /wtway, /kudaway), and automatic cross-zone arrow switching.
 -- ZERO UI reloads, ZERO Blizzard UI taint (Midnight 16001 compliant).
@@ -8,7 +8,7 @@ ns = ns or {}
 local WT = _G.WhereTo or {}
 _G.WhereTo = WT
 
-WT.VERSION = "1.1.0"
+WT.VERSION = "1.1.1"
 -- Custom packaged icon + safe Blizzard texture escapes (WoW fonts have no emoji glyphs).
 WT.ICON = "|TInterface\\AddOns\\WhereTo\\Media\\Icon:14:14|t"
 WT.ICON_TEXT = WT.ICON
@@ -522,7 +522,7 @@ function UI.Create()
     flightBtn:Hide()
     UI.flightBtn = flightBtn
 
-    local stepPrevBtn = Button(right, "▲", 24, 20)
+    local stepPrevBtn = Button(right, "^", 24, 20)
     stepPrevBtn:SetPoint("RIGHT", allBtn, "LEFT", -2, 0)
     stepPrevBtn:SetScript("OnClick", function()
         UI.stepOffset = math.max(0, (UI.stepOffset or 0) - 1)
@@ -531,7 +531,7 @@ function UI.Create()
     stepPrevBtn:Hide()
     UI.stepPrevBtn = stepPrevBtn
 
-    local stepNextBtn = Button(right, "▼", 24, 20)
+    local stepNextBtn = Button(right, "v", 24, 20)
     stepNextBtn:SetPoint("RIGHT", stepPrevBtn, "LEFT", -2, 0)
     stepNextBtn:SetScript("OnClick", function()
         local total = (UI.lastResult and UI.lastResult.steps and #UI.lastResult.steps) or 0
@@ -603,7 +603,7 @@ function UI.Create()
     if footer.RegisterForClicks then footer:RegisterForClicks("AnyUp") end
     local footerLeft = Text(footer, "GameFontDisableSmall")
     footerLeft:SetPoint("LEFT", 2, 0)
-    footerLeft:SetText("WhereTo v" .. WT.VERSION .. "  |cFF666666(/kuda · /куда · /wt)|r")
+    footerLeft:SetText("WhereTo v" .. WT.VERSION .. "  |cFF666666(/kuda • /куда • /wt)|r")
     local prereqText = Text(footer, "GameFontHighlightSmall")
     prereqText:SetPoint("RIGHT", -24, 0)
     prereqText:SetJustifyH("RIGHT")
@@ -933,11 +933,16 @@ function UI.Render(res, keepStepOffset)
         UI.UpdateRefineBar(nil)
         return
     end
+    local totalSteps = #res.steps
+    local maxOffset = math.max(0, totalSteps - SLOTS)
+    local hasPager = totalSteps > SLOTS
+    local btnReserve = 12 + ((totalSteps > 1) and 112 or 0) + (res.hasFlightOption and 106 or 0) + (hasPager and 52 or 0)
+    UI.cardTitle:SetWidth(math.max(90, RIGHT_W - btnReserve))
     UI.cardTitle:SetText(tostring(res.title))
     local sub = string.format("%s — [%s, %s]", tostring(res.zoneName or "?"), f1(res.x), f1(res.y))
-    if res.yards then sub = sub .. " · " .. string.format(loc.YARDS_FMT, math.floor(res.yards + 0.5)) end
-    if #res.steps > 1 then sub = sub .. " · " .. string.format(loc.ROUTE_STEPS_FMT, #res.steps, WT.Engine.StepsWord(#res.steps)) end
-    if res.subtitleExtra then sub = sub .. " · " .. res.subtitleExtra end
+    if res.yards then sub = sub .. " • " .. string.format(loc.YARDS_FMT, math.floor(res.yards + 0.5)) end
+    if #res.steps > 1 then sub = sub .. " • " .. string.format(loc.ROUTE_STEPS_FMT, #res.steps, WT.Engine.StepsWord(#res.steps)) end
+    if res.subtitleExtra then sub = sub .. " • " .. res.subtitleExtra end
     UI.cardSub:SetText(sub)
 
     local TB = WT.TomTomBridge
@@ -957,15 +962,11 @@ function UI.Render(res, keepStepOffset)
         UI.flightBtn:SetText(res.usingFlight and loc.BTN_FLIGHT_OFF or loc.BTN_FLIGHT_ON)
         UI.flightBtn:Show()
         UI.stepPrevBtn:SetPoint("RIGHT", UI.flightBtn, "LEFT", -2, 0)
-        UI.cardTitle:SetWidth(math.max(90, RIGHT_W - 156 - 106))
     else
         UI.flightBtn:Hide()
         UI.stepPrevBtn:SetPoint("RIGHT", UI.allBtn, "LEFT", -2, 0)
-        UI.cardTitle:SetWidth(math.max(90, RIGHT_W - 156))
     end
 
-    local totalSteps = #res.steps
-    local maxOffset = math.max(0, totalSteps - SLOTS)
     if not keepStepOffset then
         if idx and idx > SLOTS then
             UI.stepOffset = math.min(maxOffset, idx - 1)
@@ -974,7 +975,7 @@ function UI.Render(res, keepStepOffset)
         end
     end
     UI.stepOffset = math.min(maxOffset, UI.stepOffset or 0)
-    if totalSteps > SLOTS then
+    if hasPager then
         UI.stepPrevBtn:Show()
         UI.stepNextBtn:Show()
     else
@@ -982,7 +983,12 @@ function UI.Render(res, keepStepOffset)
         UI.stepNextBtn:Hide()
     end
 
-    local y = -76
+    local rawTitleH = UI.cardTitle.GetStringHeight and UI.cardTitle:GetStringHeight()
+    local titleH = (type(rawTitleH) == "number" and rawTitleH > 0) and math.ceil(rawTitleH) or 18
+    local rawSubH = UI.cardSub.GetStringHeight and UI.cardSub:GetStringHeight()
+    local subH = (type(rawSubH) == "number" and rawSubH > 0) and math.ceil(rawSubH) or 14
+    local y = -(6 + titleH + 4 + subH + (UI.pill:IsShown() and 31 or 8))
+    if y > -76 then y = -76 end
     local startIdx = (UI.stepOffset or 0) + 1
     local stopIdx = math.min(totalSteps, startIdx + SLOTS - 1)
     local slot = 0
@@ -1485,7 +1491,7 @@ function UI.SetMiniMode(on)
     return false
 end
 
---- [×] on the Mini-Tracker.
+--- [X] on the Mini-Tracker.
 function UI.HideMini()
     DB().miniMode = false
     if UI.mini then UI.mini:Hide() end
