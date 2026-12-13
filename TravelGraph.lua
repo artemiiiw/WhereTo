@@ -1,4 +1,4 @@
--- TravelGraph.lua — WhereTo v1.0.0
+-- TravelGraph.lua — WhereTo v1.1.0
 -- Атлас WoW Forever 1.60.1 (Калимдор + Восточные королевства + новые зоны Forever),
 -- транспорт (поезд, корабли, дирижабли, порталы, скайкаттеры, паром гоблинов),
 -- переходы между зонами, входы в подземелья и маршрутизатор Дейкстры.
@@ -81,6 +81,13 @@ TG.ZONES = {
     [2548] = { ru = "Речные поляны", en = "Riverglades", c = "R", lvl = "?", yd = 45.0 },
     [2652] = { ru = "Шен'дралас", en = "Shen'dralas", c = "K", lvl = "?", yd = 40.0 },
 }
+for _, z in pairs(TG.ZONES) do z.continent = z.c end
+
+--- Continent code of a zone ("K", "E", "Z", "R") or nil.
+function TG.Continent(mapID)
+    local z = TG.ZONES[mapID]
+    return z and z.continent
+end
 
 -- areaId (QuestieDB spawns & C_Map.GetAreaInfo) -> uiMapId for all 1,066 WoW Forever areas/subzones.
 TG.AREA_TO_UIMAP = {
@@ -477,32 +484,94 @@ link("skycutter", "Horde", 1412, 33.5, 22.0, 2521, 58.4, 80.5, {
 })
 
 --------------------------------------------------------------------------------
--- Flight master hubs (used only for the "if you already have the flight" hint)
+-- Flight master hubs (flight-assisted route builder + "if you already have the flight" hint)
 --------------------------------------------------------------------------------
 
--- { x, y, name, loc = "в ..." (prepositional), gen = genitive (из/до ...) }
-local function hub(x, y, name, loc, gen) return { x, y, name, loc = loc, gen = gen } end
+-- { x, y, name, loc = "в ..." (prepositional), gen = genitive (из/до ...), name_en = English name }
+-- All coordinates verified directly against QuestieDB_Forever.toc Flight Master spawns.
+local function hub(x, y, name, loc, gen, en) return { x, y, name, loc = loc, gen = gen, name_en = en } end
 TG.FLIGHT_HUBS = {
-    [1453] = { Alliance = hub(71.3, 72.2, "Штормград", "в Штормграде", "Штормграда") },
-    [1455] = { Alliance = hub(55.5, 47.7, "Стальгорн", "в Стальгорне", "Стальгорна") },
-    [1424] = { Alliance = hub(49.3, 52.3, "Южнобережье", "в Южнобережье", "Южнобережья"),
-               Horde = hub(60.1, 18.6, "Тарренская мельница", "на Тарренской мельнице", "Тарренской мельницы") },
-    [1439] = { Alliance = hub(36.3, 45.6, "Аубердин", "в Аубердине", "Аубердина") },
-    [1437] = { Alliance = hub(9.5, 59.7, "Гавань Менетилов", "в Гавани Менетилов", "Гавани Менетилов") },
-    [1432] = { Alliance = hub(33.9, 50.9, "Телсамар", "в Телсамаре", "Телсамара") },
-    [1438] = { Alliance = hub(58.4, 94.0, "Рут'теран", "в Рут'теране", "Рут'терана") },
-    [1440] = { Alliance = hub(34.4, 48.0, "Астранаар", "в Астранааре", "Астранаара"),
-               Horde = hub(73.2, 61.6, "Застава Расщепленного Дерева", "на Заставе Расщепленного Дерева", "Заставы Расщепленного Дерева") },
-    [1454] = { Horde = hub(45.1, 63.9, "Оргриммар", "в Оргриммаре", "Оргриммара") },
-    [1458] = { Horde = hub(63.3, 48.5, "Подгород", "в Подгороде", "Подгорода") },
-    [1456] = { Horde = hub(47.0, 49.8, "Громовой Утёс", "на Громовом Утёсе", "Громового Утёса") },
-    [1413] = { Horde = hub(51.5, 30.3, "Перекрёсток", "на Перекрёстке", "Перекрёстка"),
-               Alliance = hub(63.1, 37.1, "Кабестан", "в Кабестане", "Кабестана") },
-    [1434] = { Alliance = hub(27.5, 77.8, "Пиратская бухта", "в Пиратской бухте", "Пиратской бухты"),
-               Horde = hub(26.9, 77.1, "Пиратская бухта", "в Пиратской бухте", "Пиратской бухты") },
-    [1446] = { Alliance = hub(51.0, 29.3, "Прибамбасск", "в Прибамбасске", "Прибамбасска"),
-               Horde = hub(51.6, 25.4, "Прибамбасск", "в Прибамбасске", "Прибамбасска") },
+    -- Eastern Kingdoms
+    [1453] = { Alliance = hub(71.3, 72.2, "Штормград", "в Штормграде", "Штормграда", "Stormwind") },
+    [1455] = { Alliance = hub(55.5, 47.7, "Стальгорн", "в Стальгорне", "Стальгорна", "Ironforge") },
+    [1424] = { Alliance = hub(49.3, 52.3, "Южнобережье", "в Южнобережье", "Южнобережья", "Southshore"),
+               Horde = hub(60.1, 18.6, "Тарренская мельница", "на Тарренской мельнице", "Тарренской мельницы", "Tarren Mill") },
+    [1437] = { Alliance = hub(9.5, 59.7, "Гавань Менетилов", "в Гавани Менетилов", "Гавани Менетилов", "Menethil Harbor") },
+    [1432] = { Alliance = hub(33.9, 51.0, "Телсамар", "в Телсамаре", "Телсамара", "Thelsamar") },
+    [1458] = { Horde = hub(63.2, 48.6, "Подгород", "в Подгороде", "Подгорода", "Undercity") },
+    [1434] = { Alliance = hub(27.5, 77.8, "Пиратская бухта", "в Пиратской бухте", "Пиратской бухты", "Booty Bay"),
+               Horde = hub(26.9, 77.1, "Пиратская бухта", "в Пиратской бухте", "Пиратской бухты", "Booty Bay"),
+               Horde2 = hub(32.5, 29.4, "Гром'гол", "в Гром'голе", "Гром'гола", "Grom'gol") },
+    [1436] = { Alliance = hub(56.5, 52.6, "Сторожевой холм", "на Сторожевом холме", "Сторожевого холма", "Sentinel Hill") },
+    [1433] = { Alliance = hub(25.5, 59.4, "Приозерье", "в Приозерье", "Приозерья", "Lakeshire") },
+    [1431] = { Alliance = hub(77.5, 44.3, "Темнолесье", "в Темнолесье", "Темнолесья", "Darkshire") },
+    [1417] = { Alliance = hub(45.7, 46.1, "Опорный пункт", "в Опорном пункте", "Опорного пункта", "Refuge Pointe"),
+               Horde = hub(73.0, 32.7, "Молот Ярости", "в Молоте Ярости", "Молота Ярости", "Hammerfall") },
+    [1425] = { Alliance = hub(11.1, 46.1, "Заоблачный пик", "на Заоблачном пике", "Заоблачного пика", "Aerie Peak"),
+               Horde = hub(81.7, 81.8, "Деревня Сломанного Клыка", "в Деревне Сломанного Клыка", "Деревни Сломанного Клыка", "Revantusk Village") },
+    [1422] = { Alliance = hub(42.9, 85.1, "Лагерь Промозглого Ветра", "в Лагере Промозглого Ветра", "Лагеря Промозглого Ветра", "Chillwind Camp") },
+    [1423] = { Alliance = hub(71.8, 49.6, "Часовня Последней Надежды", "у Часовни Последней Надежды", "Часовни Последней Надежды", "Light's Hope Chapel"),
+               Horde = hub(70.5, 47.5, "Часовня Последней Надежды", "у Часовни Последней Надежды", "Часовни Последней Надежды", "Light's Hope Chapel") },
+    [1419] = { Alliance = hub(65.5, 24.3, "Крепость Стражей Пустоты", "в Крепости Стражей Пустоты", "Крепости Стражей Пустоты", "Nethergarde Keep") },
+    [1435] = { Horde = hub(46.1, 54.8, "Каменор", "в Каменоре", "Каменора", "Stonard") },
+    [1418] = { Horde = hub(4.0, 44.8, "Каргат", "в Каргате", "Каргата", "Kargath") },
+    [1427] = { Alliance = hub(37.9, 30.9, "Оплот Тория", "в Оплоте Тория", "Оплота Тория", "Thorium Point"),
+               Horde = hub(34.8, 30.9, "Оплот Тория", "в Оплоте Тория", "Оплота Тория", "Thorium Point") },
+    [1428] = { Alliance = hub(84.3, 68.3, "Дозор Моргана", "на Дозоре Моргана", "Дозора Моргана", "Morgan's Vigil"),
+               Horde = hub(65.7, 24.2, "Пламенеющий Стяг", "на Пламенеющем Стяге", "Пламенеющего Стяга", "Flame Crest") },
+    [1421] = { Horde = hub(45.6, 42.6, "Гробница", "в Гробнице", "Гробницы", "The Sepulcher") },
+    -- Kalimdor
+    [1439] = { Alliance = hub(36.3, 45.6, "Аубердин", "в Аубердине", "Аубердина", "Auberdine") },
+    [1438] = { Alliance = hub(58.4, 94.0, "Рут'теран", "в Рут'теране", "Рут'терана", "Rut'theran Village") },
+    [1440] = { Alliance = hub(34.4, 48.0, "Астранаар", "в Астранааре", "Астранаара", "Astranaar"),
+               Horde = hub(73.2, 61.6, "Застава Расщепленного Дерева", "на Заставе Расщепленного Дерева", "Заставы Расщепленного Дерева", "Splintertree Post"),
+               Horde2 = hub(12.2, 33.8, "Форт Зорам'гар", "в Форте Зорам'гар", "Форта Зорам'гар", "Zoram'gar Outpost") },
+    [1454] = { Horde = hub(45.1, 63.9, "Оргриммар", "в Оргриммаре", "Оргриммара", "Orgrimmar") },
+    [1456] = { Horde = hub(47.0, 49.8, "Громовой Утёс", "на Громовом Утёсе", "Громового Утёса", "Thunder Bluff") },
+    [1413] = { Horde = hub(51.5, 30.3, "Перекрёсток", "на Перекрёстке", "Перекрёстка", "The Crossroads"),
+               Horde2 = hub(44.5, 59.1, "Лагерь Таурахо", "в Лагере Таурахо", "Лагеря Таурахо", "Camp Taurajo"),
+               Alliance = hub(63.1, 37.2, "Кабестан", "в Кабестане", "Кабестана", "Ratchet") },
+    [1446] = { Alliance = hub(51.0, 29.3, "Прибамбасск", "в Прибамбасске", "Прибамбасска", "Gadgetzan"),
+               Horde = hub(51.6, 25.4, "Прибамбасск", "в Прибамбасске", "Прибамбасска", "Gadgetzan") },
+    [1445] = { Alliance = hub(67.5, 51.3, "Терамор", "в Тераморе", "Терамора", "Theramore Isle"),
+               Horde = hub(35.6, 31.9, "Деревня Гиблотопь", "в Деревне Гиблотопь", "Деревни Гиблотопь", "Brackenwall Village") },
+    [1443] = { Alliance = hub(64.7, 10.5, "Застава Нижель", "на Заставе Нижель", "Заставы Нижель", "Nijel's Point"),
+               Horde = hub(21.6, 74.1, "Деревня Хищной Тени", "в Деревне Хищной Тени", "Деревни Хищной Тени", "Shadowprey Village") },
+    [1444] = { Alliance = hub(30.2, 43.2, "Крепость Оперённой Луны", "в Крепости Оперённой Луны", "Крепости Оперённой Луны", "Feathermoon Stronghold"),
+               Alliance2 = hub(89.5, 45.9, "Таланаар", "в Таланааре", "Таланаара", "Thalanaar"),
+               Horde = hub(75.5, 44.4, "Лагерь Мохаче", "в Лагере Мохаче", "Лагеря Мохаче", "Camp Mojache") },
+    [1441] = { Horde = hub(45.1, 49.1, "Лагерь Вольного Ветра", "в Лагере Вольного Ветра", "Лагеря Вольного Ветра", "Freewind Post") },
+    [1442] = { Alliance = hub(36.4, 7.2, "Пик Каменного Когтя", "на Пике Каменного Когтя", "Пика Каменного Когтя", "Stonetalon Peak"),
+               Horde = hub(45.1, 59.8, "Приют у Солнечного Камня", "в Приюте у Солнечного Камня", "Приюта у Солнечного Камня", "Sun Rock Retreat") },
+    [1452] = { Alliance = hub(62.3, 36.6, "Круговзор", "в Круговзоре", "Круговзора", "Everlook"),
+               Horde = hub(60.5, 36.3, "Круговзор", "в Круговзоре", "Круговзора", "Everlook") },
+    [1450] = { Alliance = hub(48.1, 67.3, "Лунная поляна", "на Лунной поляне", "Лунной поляны", "Moonglade"),
+               Horde = hub(32.1, 66.6, "Лунная поляна", "на Лунной поляне", "Лунной поляны", "Moonglade") },
+    [1451] = { Alliance = hub(50.6, 34.5, "Крепость Кенария", "в Крепости Кенария", "Крепости Кенария", "Cenarion Hold"),
+               Horde = hub(48.7, 36.7, "Крепость Кенария", "в Крепости Кенария", "Крепости Кенария", "Cenarion Hold") },
+    [1448] = { Alliance = hub(62.5, 24.2, "Поляна Когтистых Ветвей", "на Поляне Когтистых Ветвей", "Поляны Когтистых Ветвей", "Talonbranch Glade"),
+               Horde = hub(34.4, 54.0, "Застава Отравленной Крови", "на Заставе Отравленной Крови", "Заставы Отравленной Крови", "Bloodvenom Post") },
+    [1447] = { Alliance = hub(11.9, 77.6, "Застава Талрендис", "на Заставе Талрендис", "Заставы Талрендис", "Talrendis Point"),
+               Horde = hub(22.0, 49.6, "Валормок", "в Валормоке", "Валормока", "Valormok") },
+    [1449] = { Alliance = hub(45.2, 5.8, "Укрытие Маршалла", "в Укрытии Маршалла", "Укрытия Маршалла", "Marshal's Refuge"),
+               Horde = hub(45.2, 5.8, "Укрытие Маршалла", "в Укрытии Маршалла", "Укрытия Маршалла", "Marshal's Refuge") },
 }
+
+--- All flight hubs of a faction on a map (primary first, then e.g. "Alliance2").
+function TG.HubsFor(mapID, faction)
+    local e = faction and TG.FLIGHT_HUBS[mapID]
+    if not e then return {} end
+    local out = {}
+    if e[faction] then out[#out + 1] = e[faction] end
+    if e[faction .. "2"] then out[#out + 1] = e[faction .. "2"] end
+    return out
+end
+
+--- Localized hub name.
+function TG.HubName(h)
+    if type(h) ~= "table" then return "?" end
+    return (WT.isRU ~= false) and (h[3] or h.name_en or "?") or (h.name_en or h[3] or "?")
+end
 
 --------------------------------------------------------------------------------
 -- Places (dungeons, capitals, hubs, transport, Forever POIs, every zone)
@@ -522,11 +591,15 @@ local DUNGEONS = {
     { "ragefire", "Огненная Пропасть", "Ragefire Chasm", 1454, 52.6, 49.0, 14, 20, nil, nil, "Вход в Расселине Теней, Оргриммар." },
     { "hallofthanes", "Чертоги Танов", "The Hall of Thanes", 1455, 27.6, 47.8, 13, 18, nil,
         { mapID = 1455, x = 43.6, y = 51.7, title = "Высокий Трон: проход с паутиной слева от трона",
-          note = "Пройди в проход с паутиной слева в Высоком Троне и спускайся по серпантину над лавой в Старый Стальгорн." },
+          note = "Пройди в проход с паутиной слева в Высоком Троне и спускайся по серпантину над лавой в Старый Стальгорн.",
+          title_en = "High Seat: webbed passage left of the throne",
+          note_en = "Take the webbed passage left of the High Seat and follow the ramp above the lava down to Old Ironforge." },
         "Портал Чертогов Танов — внизу, в Старом Стальгорне." },
     { "ruinslordaeron", "Руины Лордаэрона", "Ruins of Lordaeron", 1458, 72.4, 11.4, 15, 20, nil,
         { mapID = 1420, x = 61.8, y = 65.0, title = "Руины Лордаэрона: восточная часть двора крепости",
-          note = "Надземный двор крепости Лордаэрона; вход слева в верхних руинах — до спуска в Подгород." },
+          note = "Надземный двор крепости Лордаэрона; вход слева в верхних руинах — до спуска в Подгород.",
+          title_en = "Ruins of Lordaeron: eastern castle courtyard",
+          note_en = "Above-ground Lordaeron courtyard; the entrance is on the left in the upper ruins, before the descent into Undercity." },
         "Вход слева в верхних руинах, до спуска в Подгород." },
     { "deadmines", "Мёртвые копи", "The Deadmines", 1436, 42.5, 71.7, 16, 24, nil, nil, "Вход в шахте Луноречья (Moonbrook)." },
     { "wailingcaverns", "Пещеры Стенаний", "Wailing Caverns", 1413, 46.0, 36.5, 16, 24, nil, nil, "Пещера в оазисе на западе Степей." },
@@ -631,7 +704,7 @@ local HUBS = {
     { "marshalsrefuge", "Укрытие Маршалла", "Marshal's Refuge", 1449, 43.0, 8.0, "Both" },
     { "nighthaven", "Ночная Гавань", "Nighthaven", 1450, 52.0, 40.0, "Both" },
     { "thoriumpoint", "Оплот Тория", "Thorium Point", 1427, 38.0, 27.0, "Both" },
-    { "lightshope", "Часовня Последней Надежды", "Light's Hope Chapel", 1423, 81.0, 58.0, "Both" },
+    { "lightshope", "Часовня Последней Надежды", "Light's Hope Chapel", 1423, 71.5, 49.0, "Both" },
 }
 for i = 1, #HUBS do
     local h = HUBS[i]
@@ -989,20 +1062,97 @@ end
 local function round1(v) return floor(v * 10 + 0.5) / 10 end
 TG.Round1 = round1
 
+TG.VIA_SKIP_YARDS = 25     -- "already inside" radius around the target
+TG.DEDUP_UNITS = 1.5       -- consecutive waypoints closer than this (map %) are merged
+
+--- Localized title/note of a via entry ({ title_ru/title_en/title, note_ru/note_en/note }).
+function TG.LocalizeVia(v)
+    local ru = WT.isRU ~= false
+    local t = ru and (v.title_ru or v.title) or (v.title_en or v.title)
+    local n = ru and (v.note_ru or v.note) or (v.note_en or v.note)
+    if n == "" then n = nil end
+    if t == nil or t == "" then t = TG.ZoneName(v.mapID) end
+    return t, n
+end
+
+local function closeOnMap(a, b)
+    return a and b and a.mapID == b.mapID and type(a.x) == "number" and type(b.x) == "number"
+        and math.abs(a.x - b.x) < TG.DEDUP_UNITS and math.abs(a.y - b.y) < TG.DEDUP_UNITS
+end
+
+--- Append a via chain (v_1 .. v_k) to `steps`, before the final target (tMap, tx, ty).
+--- "Already inside / already passed": when the player stands on the target map with valid coordinates,
+--- v_i is skipped if the player is closer to the target than v_i is AND (closer to the target than to v_i
+--- OR within 25 yd of the target); every earlier via on that map is skipped with it.
+function TG.AppendVias(steps, vias, start, tMap, tx, ty)
+    if type(vias) ~= "table" or #vias == 0 then return steps end
+    local sMap = start and start.mapID and (TG.ResolveMap(start.mapID) or start.mapID)
+    local skipUpTo = 0
+    if sMap and sMap == tMap and type(start.x) == "number" and type(start.y) == "number"
+        and (not start.stale or start.zoneExact) and type(tx) == "number" and type(ty) == "number" then
+        local dPT = TG.Yards(tMap, start.x, start.y, tx, ty)
+        for i = 1, #vias do
+            local v = vias[i]
+            if v.mapID == tMap and type(v.x) == "number" and type(v.y) == "number" then
+                local dVT = TG.Yards(tMap, v.x, v.y, tx, ty)
+                local dPV = TG.Yards(tMap, start.x, start.y, v.x, v.y)
+                if dPT < dVT and (dPT < dPV or dPT <= TG.VIA_SKIP_YARDS) then skipUpTo = i end
+            end
+        end
+    end
+    for i = 1, #vias do
+        local v = vias[i]
+        local skip = (i <= skipUpTo) and v.mapID == tMap
+        if not skip and v.mapID and type(v.x) == "number" and type(v.y) == "number" then
+            local vt, vn = TG.LocalizeVia(v)
+            local vstep = { mapID = v.mapID, x = v.x, y = v.y, title = vt, note = vn, zoneName = TG.ZoneName(v.mapID), kind = "walk", via = true }
+            local last = steps[#steps]
+            if last and not last.final and closeOnMap(last, vstep) then
+                -- same spot as the previous waypoint: merge, keep the more specific (via) wording
+                last.title = vt
+                last.note = vn
+                last.via = true
+            else
+                steps[#steps + 1] = vstep
+            end
+        end
+    end
+    return steps
+end
+
+--- Round coordinates and re-index 1..n.
+function TG.FinalizeSteps(steps)
+    for i = 1, #steps do
+        steps[i].x = round1(steps[i].x)
+        steps[i].y = round1(steps[i].y)
+        steps[i].index = i
+    end
+    return steps
+end
+
+local function targetVias(target)
+    if type(target.vias) == "table" then return target.vias end
+    if target.via then return { target.via } end
+    return nil
+end
+TG.TargetVias = targetVias
+
 --- Build a full route to a target.
----@param start table {mapID,x,y}
----@param target table { mapID, x, y, title, note, points = {{map,x,y},...}, zoneTarget, via }
----@param opts table { faction, level }
----@return table|nil route { steps, cost, notes, targetPoint }
+---@param start table {mapID,x,y,stale}
+---@param target table { mapID, x, y, title, note, points = {{map,x,y},...}, zoneTarget, vias = {via,...} | via }
+---@param opts table { faction, level, relaxed, noFlightAlt }
+---@return table|nil route { steps, cost, notes, flightSteps?, flight? }
 function TG.Route(start, target, opts)
     opts = opts or {}
     if not start or not start.mapID then return nil, "нет позиции игрока" end
+    local vias = targetVias(target)
     local targetMaps = {}
     local points = target.points or { { target.mapID, target.x, target.y } }
     for i = 1, #points do targetMaps[points[i][1]] = true end
-    if target.via then targetMaps[target.via.mapID] = true end
+    if vias then for i = 1, #vias do if vias[i].mapID then targetMaps[vias[i].mapID] = true end end end
     local planner = TG.NewPlanner(start, { faction = opts.faction, targetMaps = targetMaps, relaxed = opts.relaxed, level = opts.level })
 
+    local firstVia = vias and vias[1]
     local bestC, bestNode, bestPt = math.huge, nil, nil
     if target.zoneTarget then
         bestC, bestNode = planner:CostTo(target.mapID, nil, nil)
@@ -1015,9 +1165,9 @@ function TG.Route(start, target, opts)
         for i = 1, #points do
             local pt = points[i]
             local c, n = planner:CostTo(pt[1], pt[2], pt[3])
-            if target.via and target.via.mapID ~= pt[1] then
-                -- via is on another map: cost through the via point
-                local cv, nv = planner:CostTo(target.via.mapID, target.via.x, target.via.y)
+            if firstVia and firstVia.mapID and firstVia.mapID ~= pt[1] then
+                -- the chain starts on another map: cost through its first point
+                local cv, nv = planner:CostTo(firstVia.mapID, firstVia.x, firstVia.y)
                 if cv < math.huge then c, n = cv, nv end
             end
             if c < bestC then bestC, bestNode, bestPt = c, n, pt end
@@ -1030,6 +1180,7 @@ function TG.Route(start, target, opts)
             o2.relaxed = true
             local r, err = TG.Route(start, target, o2)
             if r then
+                r.relaxed = true
                 table.insert(r.notes, 1, (WT.isRU ~= false) and "Безопасного пути своей фракцией нет — маршрут идёт через транспорт/город другой фракции. Будь осторожен!" or "No friendly-only route available — path crosses opposing faction territory/transit. Stay alert!")
             end
             return r, err
@@ -1040,30 +1191,9 @@ function TG.Route(start, target, opts)
     local steps = planner:PathSteps(bestNode)
     local tMap, tx, ty = bestPt[1], bestPt[2], bestPt[3]
 
-    -- via point (e.g. Ironforge High Seat before the Hall of Thanes portal)
-    if target.via then
-        local v = target.via
-        local include = true
-        local sMap = TG.ResolveMap(start.mapID) or start.mapID
-        if sMap == v.mapID and v.mapID == tMap and start.x and start.y then
-            -- already past/near the via point: skip it if closer to the target than the via is
-            local dPlayer = TG.Yards(tMap, start.x, start.y, tx, ty)
-            local dVia = TG.Yards(tMap, v.x, v.y, tx, ty)
-            if dPlayer < dVia then include = false end
-        end
-        if include then
-            local last = steps[#steps]
-            local vt = (WT.isRU ~= false) and v.title or (v.title_en or TG.ZoneName(v.mapID))
-            local vn = (WT.isRU ~= false) and v.note or v.note_en
-            local vstep = { mapID = v.mapID, x = v.x, y = v.y, title = vt, note = vn, zoneName = TG.ZoneName(v.mapID), kind = "walk" }
-            if last and last.mapID == v.mapID and math.abs(last.x - v.x) < 1.5 and math.abs(last.y - v.y) < 1.5 then
-                -- same spot as the graph step: merge (keep the place-specific wording)
-                last.title = vt
-                last.note = vn
-            else
-                steps[#steps + 1] = vstep
-            end
-        end
+    -- micro-navigation chain (High Seat before the Hall of Thanes portal, cave/burrow/house entrances, user vias)
+    if vias and not target.zoneTarget then
+        TG.AppendVias(steps, vias, start, tMap, tx, ty)
     end
 
     local final = {
@@ -1075,11 +1205,7 @@ function TG.Route(start, target, opts)
         if bestPt.alreadyHere then final.note = (WT.isRU ~= false) and "Ты уже здесь." or "You are already here." end
     end
     steps[#steps + 1] = final
-    for i = 1, #steps do
-        steps[i].x = round1(steps[i].x)
-        steps[i].y = round1(steps[i].y)
-        steps[i].index = i
-    end
+    TG.FinalizeSteps(steps)
 
     local route = { steps = steps, cost = bestC, notes = {} }
 
@@ -1132,7 +1258,134 @@ function TG.Route(start, target, opts)
     if fac and hostileCity(tMap, fac) then
         route.notes[#route.notes + 1] = (WT.isRU ~= false) and ("Внимание: " .. TG.ZoneName(tMap) .. " — столица враждебной фракции, держись подальше от стражи.") or ("Warning: " .. TG.ZoneName(tMap) .. " is an enemy capital — watch out for guards!")
     end
+
+    -- Flight-assisted alternative ([Через полётку] / [Via Flight] toggle)
+    if not opts.noFlightAlt and not opts.relaxed and not target.zoneTarget then
+        local fr = TG.BuildFlightRoute(start, target, route, opts)
+        if fr then
+            route.flight = fr
+            route.flightSteps = fr.steps
+        end
+    end
     return route
+end
+
+--------------------------------------------------------------------------------
+-- Flight-assisted route builder
+--------------------------------------------------------------------------------
+
+TG.FLIGHT_COST = 60          -- talk to the flight master + average flight time (s)
+TG.FLIGHT_MIN_SAVING = 30    -- trivial ground routes need at least this much saving
+TG.FLIGHT_MAX_PREHOP = 150   -- max cost of the single hop to a zone with a flight master
+
+local function isTrivialGround(route)
+    local hops = 0
+    for i = 1, #route.steps do
+        local s = route.steps[i]
+        if s.toMapID then
+            hops = hops + 1
+            if s.kind ~= "walk" and s.kind ~= "tram" then return false end
+        end
+    end
+    return hops <= 1
+end
+
+--- Flight alternative for a ground route: [pre-hop] -> flight master -> fly -> TG.Route(arrival hub -> target).
+---@return table|nil { steps, cost, depMap, arrMap, depHub, arrHub }
+function TG.BuildFlightRoute(start, target, groundRoute, opts)
+    opts = opts or {}
+    local fac = opts.faction
+    if fac ~= "Alliance" and fac ~= "Horde" then return nil end
+    if not start or not start.mapID or not groundRoute or type(groundRoute.steps) ~= "table" or #groundRoute.steps < 2 then return nil end
+    if target.zoneTarget then return nil end
+    local sMap = TG.ResolveMap(start.mapID) or start.mapID
+    local steps = groundRoute.steps
+    local tMap = steps[#steps].mapID
+    local crosses = false
+    local routeMaps = {}
+    for i = 1, #steps do
+        routeMaps[steps[i].mapID] = true
+        if steps[i].mapID ~= sMap then crosses = true end
+    end
+    if not crosses then return nil end
+    local sx, sy = start.x or 50, start.y or 50
+
+    -- departure hub (or one short hop to a zone that has one, e.g. Darnassus -> Rut'theran portal)
+    local depMap, depHub, preSteps, preCost = sMap, TG.HubsFor(sMap, fac)[1], {}, 0
+    if depHub then
+        preCost = TG.Yards(sMap, sx, sy, depHub[1], depHub[2]) / 7
+    else
+        local bestE, bestC, bestH
+        for i = 1, #TG.EDGES do
+            local e = TG.EDGES[i]
+            if e.fromMapId == sMap and edgeAllowed(e, fac) and not hostileCity(e.toMapId, fac) then
+                local h = TG.HubsFor(e.toMapId, fac)[1]
+                if h then
+                    local c = TG.Yards(sMap, sx, sy, e.fromX, e.fromY) / 7 + e.cost + TG.Yards(e.toMapId, e.toX, e.toY, h[1], h[2]) / 7
+                    if c <= TG.FLIGHT_MAX_PREHOP and (not bestC or c < bestC) then bestE, bestC, bestH = e, c, h end
+                end
+            end
+        end
+        if not bestE then return nil end
+        depMap, depHub, preCost = bestE.toMapId, bestH, bestC
+        preSteps[1] = {
+            mapID = sMap, x = bestE.fromX, y = bestE.fromY,
+            title = (WT.isRU ~= false) and bestE.title or (bestE.title_en or bestE.title),
+            note = (WT.isRU ~= false) and bestE.instruction or (bestE.instruction_en or bestE.instruction),
+            zoneName = TG.ZoneName(sMap), kind = bestE.type, toMapID = bestE.toMapId, arriveX = bestE.toX, arriveY = bestE.toY,
+        }
+    end
+    local cont = TG.Continent(depMap)
+    if not cont then return nil end
+
+    -- candidate arrival hubs: same continent, on the ground route, the target zone, or adjacent to it
+    local adjacent = {}
+    for i = 1, #TG.EDGES do
+        local e = TG.EDGES[i]
+        if e.toMapId == tMap and edgeAllowed(e, fac) then adjacent[e.fromMapId] = true end
+    end
+    local trivial = isTrivialGround(groundRoute)
+    local groundCost = groundRoute.cost or math.huge
+    local best
+    for mapID in pairs(TG.FLIGHT_HUBS) do
+        if mapID ~= depMap and mapID ~= sMap and TG.Continent(mapID) == cont
+            and (routeMaps[mapID] or mapID == tMap or adjacent[mapID]) and not hostileCity(mapID, fac) then
+            local hubs = TG.HubsFor(mapID, fac)
+            for k = 1, #hubs do
+                local h = hubs[k]
+                local r = TG.Route({ mapID = mapID, x = h[1], y = h[2] }, target, { faction = fac, level = opts.level, noFlightAlt = true })
+                if r and not r.relaxed and r.cost and r.cost < math.huge then
+                    local total = preCost + TG.FLIGHT_COST + r.cost
+                    local need = trivial and (groundCost - TG.FLIGHT_MIN_SAVING) or groundCost
+                    if total < need and (not best or total < best.cost) then
+                        best = { cost = total, arrMap = mapID, arrHub = h, rest = r }
+                    end
+                end
+            end
+        end
+    end
+    if not best then return nil end
+
+    local ru = WT.isRU ~= false
+    local depName, arrName = TG.HubName(depHub), TG.HubName(best.arrHub)
+    local L = WT.L or {}
+    local mount = (fac == "Horde") and (L.FLIGHT_MOUNT_HORDE or (ru and "ветрокрыле" or "wind rider"))
+        or (L.FLIGHT_MOUNT_ALLIANCE or (ru and "грифоне" or "gryphon"))
+    local noteFmt = L.FLIGHT_STEP_NOTE_FMT or (ru and "Лети на {mount} до точки: %s (если маршрут уже открыт)" or "Fly to %s (if flight path is unlocked)")
+    noteFmt = string.gsub(noteFmt, "{mount}", mount)
+    local flightStep = {
+        mapID = depMap, x = depHub[1], y = depHub[2], kind = "flight", toMapID = best.arrMap,
+        arriveX = best.arrHub[1], arriveY = best.arrHub[2],
+        title = string.format(L.FLIGHT_STEP_TITLE_FMT or (ru and "Полётка: %s → %s" or "Flight Path: %s → %s"), depName, arrName),
+        note = string.format(noteFmt, arrName),
+        zoneName = TG.ZoneName(depMap),
+    }
+    local out = {}
+    for i = 1, #preSteps do out[#out + 1] = preSteps[i] end
+    out[#out + 1] = flightStep
+    for i = 1, #best.rest.steps do out[#out + 1] = best.rest.steps[i] end
+    TG.FinalizeSteps(out)
+    return { steps = out, cost = best.cost, notes = best.rest.notes, depMap = depMap, arrMap = best.arrMap, depHub = depHub, arrHub = best.arrHub }
 end
 
 --- Route to a place key.

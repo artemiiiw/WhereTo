@@ -1,4 +1,4 @@
--- tests/run_tests.lua — WhereTo v1.0.0 test suite
+-- tests/run_tests.lua — WhereTo v1.1.0 test suite
 -- Run:  luajit /Users/mine/Documents/WOW/WhereTo/tests/run_tests.lua
 -- Mocks the WoW API (C_Map, C_QuestLog, C_Timer, CreateFrame, TomTom, LibQuestieDB, NpcDB, ObjectDB,
 -- QuestDB, ItemDB, QuestieLoader/ZoneDB, Unit*), loads the addon in .toc order and drives real scenarios.
@@ -220,6 +220,15 @@ function FrameMethods:GetStringHeight() return 14 end
 function FrameMethods:HasFocus() return self.__focus end
 function FrameMethods:SetFocus() self.__focus = true end
 function FrameMethods:ClearFocus() self.__focus = false end
+function FrameMethods:SetSize(w, h) self.__w, self.__h = w, h end
+function FrameMethods:SetWidth(w) self.__w = w end
+function FrameMethods:SetHeight(h) self.__h = h end
+function FrameMethods:GetWidth() return self.__w end
+function FrameMethods:GetHeight() return self.__h end
+function FrameMethods:SetScale(v) self.__scale = v end
+function FrameMethods:GetScale() return self.__scale or 1 end
+function FrameMethods:SetFrameStrata(v) self.__strata = v end
+function FrameMethods:HighlightText() self.__highlighted = true end
 function FrameMethods:SetColorTexture(r, g, b, a)
     for _, v in ipairs({ r, g, b }) do if type(v) ~= "number" then error("SetColorTexture non-number", 2) end end
 end
@@ -345,7 +354,7 @@ _G.C_QuestLog = {
 -- 1. Static checks
 --------------------------------------------------------------------------------
 
-print("== WhereTo v1.0.0 tests ==  root: " .. ROOT)
+print("== WhereTo v1.1.0 tests ==  root: " .. ROOT)
 print("-- static checks")
 
 local luaFiles = listLua()
@@ -397,7 +406,7 @@ test(".toc files synchronized, headers present, all .lua listed in load order", 
     for line in first:gmatch("[^\r\n]+") do
         if line:match("%.lua$") then tocOrder[#tocOrder + 1] = line end
     end
-    local expect = { "Locale.lua", "TextSearch.lua", "TravelGraph.lua", "ServiceFinder.lua", "TomTomBridge.lua", "NavigatorEngine.lua", "WhereTo.lua" }
+    local expect = { "Locale.lua", "TextSearch.lua", "TravelGraph.lua", "OverridesDB.lua", "ServiceFinder.lua", "TomTomBridge.lua", "NavigatorEngine.lua", "WhereTo.lua" }
     eq(#tocOrder, #expect, "toc lua count")
     for i = 1, #expect do eq(tocOrder[i], expect[i], "toc order " .. i) end
     for i = 1, #luaFiles do
@@ -1339,11 +1348,631 @@ test("bilingual English (enUS) UI + English queries + clean switch back to Russi
     eq(AG.UI.chips[1]:GetText(), "Починка")
 end)
 
+--------------------------------------------------------------------------------
+-- 7. v1.1.0: 3-layer micro-navigation, flight toggle, user refinement, resizable UI
+--------------------------------------------------------------------------------
+
+print("-- v1.1.0")
+
+local OD
+local function userDB()
+    _G.WhereToDB.userOverrides = _G.WhereToDB.userOverrides or {}
+    return _G.WhereToDB.userOverrides
+end
+local function wipeUser() _G.WhereToDB.userOverrides = {} end
+local function find(list, pred) for i = 1, #list do if pred(list[i]) then return list[i], i end end end
+
+test("v1.1.0: OverridesDB loads after TravelGraph with intact NPCS / QUESTS / ENTRANCE_ZONES + helpers", function()
+    OD = AG.OverridesDB
+    ok(OD and OD == ns.OverridesDB, "WT.OverridesDB exported")
+    local n, q = 0, 0
+    for _ in pairs(OD.NPCS) do n = n + 1 end
+    for _ in pairs(OD.QUESTS) do q = q + 1 end
+    eq(n, 143, "OD.NPCS entries"); eq(q, 193, "OD.QUESTS entries"); eq(#OD.ENTRANCE_ZONES, 109, "ENTRANCE_ZONES")
+    near(OD.NPCS[4163].x, 36.99, 0.001); near(OD.NPCS[461].classic.x, 25.3, 0.001)
+    for _, fn in ipairs({ "IsForeverStormwind", "ResetCache", "GetNpc", "GetQuest", "FindEntranceZone", "ResolveTarget" }) do
+        eq(type(OD[fn]), "function", "OD." .. fn)
+    end
+    local src = readFile(ROOT .. "/OverridesDB.lua")
+    ok(src:find("function OD.ResolveTarget", 1, true) < src:find("\nreturn OD", 1, true), "helpers sit before `return OD`")
+    eq(tocOrder[4], "OverridesDB.lua", "toc: OverridesDB.lua right after TravelGraph.lua")
+end)
+
+test("v1.1.0: Stormwind flavor auto-detect (NpcDB #461 probe, GetBuildInfo fallback, cache + ResetCache)", function()
+    OD.ResetCache()
+    eq(OD.IsForeverStormwind(), true, "no probe, no GetBuildInfo -> WoW Forever default")
+    _G.GetBuildInfo = function() return "1.15.8", "60000", "Dec 1 2026", 11508 end
+    eq(OD.IsForeverStormwind(), true, "cached until ResetCache")
+    OD.ResetCache(); eq(OD.IsForeverStormwind(), false, "interface 11508 -> Classic Era")
+    _G.GetBuildInfo = function() return "1.60.1", "70000", "Dec 1 2026", 16001 end
+    OD.ResetCache(); eq(OD.IsForeverStormwind(), true, "interface 16001 -> Forever")
+    _G.GetBuildInfo = nil
+    NPCS[461] = { "Демизетта Клойс", "Тренер чернокнижников", F.TRAINER, "A", { [1519] = { { 25.3, 78.7 } } } }
+    OD.ResetCache(); eq(OD.IsForeverStormwind(), false, "#461 spawn x < 32 -> Classic Era")
+    local c = OD.GetNpc(461)
+    near(c.x, 25.3); near(c.via[2].x, 27.2); near(c.via[2].y, 78.1)
+    near(OD.NPCS[461].x, 39.24, 0.001, "raw table untouched")
+    NPCS[461][5] = { [1519] = { { 39.24, 84.96 } } }
+    OD.ResetCache(); eq(OD.IsForeverStormwind(), true, "#461 spawn x >= 32 -> Forever")
+    near(OD.GetNpc(461).via[2].x, 40.64, 0.001)
+    NPCS[461] = nil
+    OD.ResetCache()
+end)
+
+test("v1.1.0: ResolveTarget priority — user override > curated NPC > quest > entrance zone (smallest circle)", function()
+    wipeUser()
+    local r = OD.ResolveTarget({ mapID = 1457, x = 37.0, y = 21.9, npcId = 4163 })
+    eq(r.layer, 2); near(r.vias[1].x, 31.84, 0.001); near(r.x, 37.0, 0.001, "QuestieDB x kept")
+    contains(r.note, "дупл")
+    -- far-away spawn of the same id: curated via does not apply (sanity radius)
+    eq(OD.ResolveTarget({ mapID = 1457, x = 80, y = 80, npcId = 4163 }).vias, nil)
+    -- QuestieDB lacks spawns -> curated point
+    local r0 = OD.ResolveTarget({ mapID = 1457, npcId = 4163 })
+    near(r0.x, 36.99, 0.001); near(r0.y, 21.91, 0.001)
+    -- quest layer
+    local rq = OD.ResolveTarget({ mapID = 2521, x = 50, y = 30, questID = 92517 })
+    eq(rq.layer, 2); near(rq.vias[1].x, 48.81, 0.001)
+    eq(OD.ResolveTarget({ mapID = 2521, x = 50, y = 30, questID = 92517, noQuestVia = true }).layer, nil, "turn-in NPC does not take the objective cave")
+    -- entrance zone: point inside the rogue burrow circle, no npc / quest
+    local rz = OD.ResolveTarget({ mapID = 1457, x = 37.4, y = 21.2 })
+    eq(rz.layer, 2); near(rz.vias[1].x, 31.84, 0.001)
+    local ez = OD.FindEntranceZone(1457, 37.4, 21.2)
+    eq(ez.id, "ez_1457_rogue_burrow")
+    eq(OD.FindEntranceZone(1457, 70, 70), nil)
+    -- smallest radius wins among overlapping circles
+    local best
+    for _, z in ipairs(OD.ENTRANCE_ZONES) do
+        if z.mapID == 1439 and AG.TravelGraph.Yards(1439, z.centerX, z.centerY, 55.66, 34.89) <= z.radiusYards then
+            if not best or z.radiusYards < best.radiusYards then best = z end
+        end
+    end
+    eq(OD.FindEntranceZone(1439, 55.66, 34.89).id, best.id, "smallest circle")
+    -- Layer 3 beats everything
+    userDB()["npc:4163"] = { key = "npc:4163", exact = { mapID = 1457, x = 36.0, y = 20.0 }, via = { { mapID = 1457, x = 30.0, y = 15.0, title = "Мой вход" } }, note = "под корнями" }
+    local ru = OD.ResolveTarget({ mapID = 1457, x = 37.0, y = 21.9, npcId = 4163 })
+    eq(ru.layer, 3); ok(ru.hasUserOverride); eq(ru.overrideKey, "npc:4163")
+    near(ru.x, 36.0); near(ru.y, 20.0); near(ru.vias[1].x, 30.0)
+    contains(ru.note, "под корнями")
+    -- user exact without own via: entrance circle around the new point still applies
+    userDB()["npc:4163"] = { key = "npc:4163", exact = { mapID = 1457, x = 37.3, y = 21.5 } }
+    local rx = OD.ResolveTarget({ mapID = 1457, x = 37.0, y = 21.9, npcId = 4163 })
+    near(rx.vias[1].x, 31.84, 0.001)
+    userDB()["npc:4163"].noVia = true
+    eq(OD.ResolveTarget({ mapID = 1457, x = 37.0, y = 21.9, npcId = 4163 }).vias, nil, "noVia")
+    -- spatial "spot:" match within 18 yards
+    wipeUser()
+    userDB()["spot:1457:50:50"] = { key = "spot:1457:50:50", spot = { mapID = 1457, x = 50.2, y = 50.3 }, exact = { mapID = 1457, x = 51, y = 51 } }
+    eq(OD.ResolveTarget({ mapID = 1457, x = 50.6, y = 50.9 }).overrideKey, "spot:1457:50:50")
+    eq(OD.ResolveTarget({ mapID = 1457, x = 55, y = 55 }).hasUserOverride, nil, "too far for the spot")
+    wipeUser()
+end)
+
+test("v1.1.0: TG.Route accepts target.vias (multi-step) and legacy target.via; close waypoints merge", function()
+    local TG = AG.TravelGraph
+    local start = { mapID = 1439, x = 37, y = 44 }
+    local tgt = { mapID = 1457, x = 37.0, y = 21.9, title = "T", vias = {
+        { mapID = 1457, x = 40.0, y = 30.0, title_ru = "Первый", title_en = "First" },
+        { mapID = 1457, x = 40.5, y = 30.5, title_ru = "Рядом", title_en = "Near" },
+        { mapID = 1457, x = 31.8, y = 16.7, title_ru = "Вход", title_en = "Entrance", note_ru = "вниз", note_en = "down" } } }
+    local r = TG.Route(start, tgt, { faction = "Alliance", noFlightAlt = true })
+    eq(stepMaps(r), "1439,1438,1457,1457,1457")
+    eq(r.steps[3].title, "Рядом", "consecutive waypoints < 1.5 merged into the later one")
+    eq(r.steps[4].title, "Вход"); eq(r.steps[4].note, "вниз"); eq(r.steps[4].kind, "walk")
+    for i = 1, #r.steps do eq(r.steps[i].index, i) end
+    local legacy = TG.Route(start, { mapID = 1457, x = 37.0, y = 21.9, via = { mapID = 1457, x = 31.8, y = 16.7, title = "Вход" } }, { faction = "Alliance", noFlightAlt = true })
+    eq(stepMaps(legacy), "1439,1438,1457,1457")
+    near(legacy.steps[3].x, 31.8)
+end)
+
+local function injectTrainers()
+    NPCS[4163] = { "Сиарна", "Тренер разбойников", F.TRAINER, "A", { [1657] = { { 37.0, 21.9 } } } }
+    NPCS[461] = { "Демизетта Клойс", "Тренер чернокнижников", F.TRAINER, "A", { [1519] = { { 39.24, 84.96 } } } }
+    AG.ServiceFinder.ResetIndex()
+    OD.ResetCache()
+end
+local function removeTrainers()
+    NPCS[4163], NPCS[461] = nil, nil
+    AG.ServiceFinder.ResetIndex()
+    OD.ResetCache()
+end
+
+test("v1.1.0: Darnassus rogue trainer, same map — Hollow Tree Burrow Entrance [31.8, 16.7] before Syurna [37.0, 21.9]", function()
+    injectTrainers()
+    wipeUser()
+    _G.WhereToDB.preferFlight = nil
+    S.class = "ROGUE"
+    setPos(1457, 40.0, 50.0, "Alliance")
+    resetTomTom()
+    local res = E.Query("тренер")
+    ok(res.ok, res.message)
+    eq(res.npcId, 4163)
+    eq(#res.steps, 2, "same-map route now carries the via")
+    eq(res.steps[1].mapID, 1457); near(res.steps[1].x, 31.8); near(res.steps[1].y, 16.7)
+    contains(res.steps[1].title, "Вход в подземное дупло")
+    eq(res.steps[1].kind, "walk")
+    near(res.steps[2].x, 37.0); near(res.steps[2].y, 21.9)
+    contains(res.steps[2].note, "Под землёй")
+    near(lastAdd().x, 0.318, 0.0005, "arrow on the burrow entrance")
+    eq(lastAdd().opts.arrivaldistance, 15); ok(lastAdd().opts.callbacks.distance[15], "walk step auto-advances at 15 yd")
+    ok(res.yards and res.yards > 0)
+    -- chip path gives the same answer
+    eq(AG.UI.RunChip("class_trainer").steps[1].x, res.steps[1].x)
+end)
+
+test("v1.1.0: Darnassus, player already inside the burrow [36.2, 21.3] — entrance step skipped", function()
+    setPos(1457, 36.2, 21.3, "Alliance")
+    local res = E.Query("тренер")
+    ok(res.ok, res.message)
+    eq(#res.steps, 1)
+    near(res.steps[1].x, 37.0); near(res.steps[1].y, 21.9)
+    -- stale (instance) position never skips
+    local TG = AG.TravelGraph
+    local st = TG.AppendVias({}, { { mapID = 1457, x = 31.84, y = 16.69 } }, { mapID = 1457, x = 36.2, y = 21.3, stale = true }, 1457, 37.0, 21.9)
+    eq(#st, 1, "stale coordinates keep the entrance")
+end)
+
+test("v1.1.0: Auberdine -> Darnassus rogue trainer: ship [33.2, 40.2] -> portal -> burrow entrance -> Syurna", function()
+    setPos(1439, 37.0, 44.0, "Alliance")
+    _G.WhereToDB.preferFlight = nil
+    resetTomTom()
+    local res = E.Query("тренер")
+    ok(res.ok, res.message)
+    eq(res.npcId, 4163)
+    eq(stepMaps(res), "1439,1438,1457,1457")
+    eq(res.steps[1].kind, "ship"); near(res.steps[1].x, 33.2); near(res.steps[1].y, 40.2)
+    near(res.steps[2].x, 55.9); near(res.steps[2].y, 90.0)
+    near(res.steps[3].x, 31.8); near(res.steps[3].y, 16.7)
+    near(res.steps[4].x, 37.0); near(res.steps[4].y, 21.9)
+    ok(res.hasFlightOption, "flight alternative offered"); eq(res.usingFlight, false)
+    eq(res.steps, res.groundSteps)
+    eq(lastAdd().m, 1439); near(lastAdd().x, 0.332, 0.0005)
+end)
+
+test("v1.1.0: flight toggle — Auberdine FM [36.3, 45.6] -> Rut'theran portal [55.9, 90.0] -> entrance [31.8, 16.7] -> Syurna", function()
+    setPos(1439, 37.0, 44.0, "Alliance")
+    local res = E.Query("тренер")
+    resetTomTom()
+    E.ToggleFlightMode(res)
+    eq(_G.WhereToDB.preferFlight, true, "choice remembered")
+    eq(res.usingFlight, true); eq(res.steps, res.flightSteps)
+    eq(stepMaps(res), "1439,1438,1457,1457")
+    local s1 = res.steps[1]
+    eq(s1.kind, "flight"); near(s1.x, 36.3); near(s1.y, 45.6); eq(s1.toMapID, 1438)
+    eq(s1.title, "Полётка: Аубердин → Рут'теран")
+    eq(s1.note, "Лети на грифоне до точки: Рут'теран (если маршрут уже открыт)")
+    near(res.steps[2].x, 55.9); near(res.steps[2].y, 90.0)
+    near(res.steps[3].x, 31.8); near(res.steps[3].y, 16.7)
+    near(res.steps[4].x, 37.0); near(res.steps[4].y, 21.9)
+    for i = 1, #res.steps do eq(res.steps[i].index, i) end
+    -- TomTom: arrow locked on the flight master (no 15 yd auto-advance), landing jumps ahead
+    local a = lastAdd()
+    eq(a.m, 1439); near(a.x, 0.363, 0.0005); eq(a.opts.cleardistance, 0)
+    ok(not (a.opts.callbacks and a.opts.callbacks.distance and a.opts.callbacks.distance[15]), "flight step waits")
+    setPos(1438, 58.4, 94.0); fireZone()
+    eq(AG.TomTomBridge.currentRoute.activeIndex, 2)
+    -- next query keeps the preferred mode
+    setPos(1439, 37.0, 44.0)
+    local again = E.Query("тренер")
+    eq(again.usingFlight, true); eq(again.steps[1].kind, "flight")
+    E.ToggleFlightMode(again, false)
+    eq(_G.WhereToDB.preferFlight, false); eq(again.steps[1].kind, "ship")
+    -- English labels
+    AG.SetLocale("enUS")
+    local en = E.Query("trainer")
+    E.ToggleFlightMode(en, true)
+    eq(en.steps[1].title, "Flight Path: Auberdine → Rut'theran Village")
+    eq(en.steps[1].note, "Fly to Rut'theran Village (if flight path is unlocked)")
+    eq(en.steps[3].title, "Hollow Tree Burrow Entrance (under roots)")
+    E.ToggleFlightMode(en, false)
+    AG.SetLocale("ruRU")
+    _G.WhereToDB.preferFlight = nil
+    -- same-zone / trivial routes get no flight offer
+    setPos(1457, 40.0, 50.0)
+    eq(E.Query("тренер").hasFlightOption, false)
+end)
+
+test("v1.1.0: Stormwind warlock trainer — Slaughtered Lamb entrance [40.6, 84.9] -> Demisette [39.2, 85.0]; Classic layout [27.2, 78.1]", function()
+    S.class = "WARLOCK"
+    setPos(1453, 60.0, 70.0, "Alliance")
+    local res = E.Query("тренер")
+    ok(res.ok, res.message)
+    eq(res.npcId, 461)
+    eq(#res.steps, 3)
+    near(res.steps[1].x, 42.3); near(res.steps[1].y, 81.8)
+    near(res.steps[2].x, 40.6); near(res.steps[2].y, 84.9)
+    contains(res.steps[2].title, "Забитый ягнёнок")
+    near(res.steps[3].x, 39.2); near(res.steps[3].y, 85.0)
+    -- Classic Era: QuestieDB has the old spot -> `.classic` layout
+    NPCS[461][5] = { [1519] = { { 25.3, 78.7 } } }
+    AG.ServiceFinder.ResetIndex(); OD.ResetCache()
+    local c = E.Query("тренер")
+    ok(c.ok, c.message)
+    eq(#c.steps, 3)
+    near(c.steps[1].x, 29.2); near(c.steps[1].y, 74.0)
+    near(c.steps[2].x, 27.2); near(c.steps[2].y, 78.1)
+    near(c.steps[3].x, 25.3); near(c.steps[3].y, 78.7)
+    NPCS[461][5] = { [1519] = { { 39.24, 84.96 } } }
+    AG.ServiceFinder.ResetIndex(); OD.ResetCache()
+    S.class = "ROGUE"
+end)
+
+test("v1.1.0: ENTRANCE_ZONES caves + WoW Forever Zephras Isle (2521) houses/caves are prepended automatically", function()
+    setPos(2521, 60.0, 75.0, "Alliance")
+    local house = E.RouteToPointResult({ mapID = 2521, x = 65.58, y = 65.63, npcId = 252666 }, "Командир Бельгилос")
+    eq(#house.steps, 2)
+    near(house.steps[1].x, 65.7); near(house.steps[1].y, 65.6)
+    contains(house.steps[1].title, "Вход в дом")
+    eq(house.npcId, 252666)
+    local ez = OD.FindEntranceZone(2521, 49.6, 34.4)
+    ok(ez, "bandit cave circle")
+    local cave = E.RouteToPointResult({ mapID = 2521, x = 49.6, y = 34.4 }, "Бандит")
+    eq(#cave.steps, 2)
+    near(cave.steps[1].x, ez.via[1].x); near(cave.steps[1].y, ez.via[1].y)
+    contains(cave.steps[2].note or "", OD.LocalNote(ez):sub(1, 10))
+    -- cross-zone into a cave: Darkshore cave circle from Auberdine
+    setPos(1439, 37.0, 44.0)
+    local z = OD.ENTRANCE_ZONES[find(OD.ENTRANCE_ZONES, function(e) return e.id == "cave_1439_112" end) and select(2, find(OD.ENTRANCE_ZONES, function(e) return e.id == "cave_1439_112" end))]
+    local cz = E.RouteToPointResult({ mapID = 1439, x = z.centerX, y = z.centerY }, "Пещера")
+    near(cz.steps[#cz.steps - 1].x, AG.TravelGraph.Round1(OD.FindEntranceZone(1439, z.centerX, z.centerY).via[1].x))
+    -- places keep their curated via, quest objectives use OD.QUESTS
+    eq(OD.ResolveTarget({ mapID = 1455, x = 27.6, y = 47.8, placeKey = "hallofthanes", via = AG.TravelGraph.PLACES.hallofthanes.via }).layer, "place")
+end)
+
+test("v1.1.0: MarkEntranceHere (Layer 3 via, in-place update within 8 yd, indoor rejection)", function()
+    wipeUser()
+    setPos(1457, 40.0, 50.0, "Alliance")
+    local res = E.Query("тренер")
+    eq(E.TargetOverrideKey(res), "npc:4163")
+    setPos(1457, 30.5, 15.5)
+    local okE, key, v = E.MarkEntranceHere(res)
+    ok(okE, key); eq(key, "npc:4163")
+    near(v.x, 30.5); eq(v.title, AG.L.USER_ENTRANCE_TITLE)
+    eq(#userDB()["npc:4163"].via, 1)
+    ok(res.hasUserOverride, "result recomputed immediately")
+    setPos(1457, 40.0, 50.0)
+    local r2 = AG.Engine.RecomputeResult(res)
+    near(r2.steps[1].x, 30.5, 0.06, "user via replaces the curated chain"); eq(#r2.steps, 2)
+    -- nearby mark updates in place, a custom note becomes the title
+    E.MarkEntranceHere(res, "под корнями", { mapID = 1457, x = 30.9, y = 15.8 })
+    eq(#userDB()["npc:4163"].via, 1); near(userDB()["npc:4163"].via[1].x, 30.9); eq(userDB()["npc:4163"].via[1].title, "под корнями")
+    -- far mark appends (multi-step user chain)
+    E.MarkEntranceHere(res, "дверь", { mapID = 1457, x = 34.0, y = 19.0 })
+    eq(#userDB()["npc:4163"].via, 2)
+    eq(#res.steps, 3)
+    -- inside an instance: rejected
+    S.inInstance = true
+    local okI, err = E.MarkEntranceHere(res)
+    eq(okI, false); eq(err, AG.L.ERR_REFINE_INDOOR)
+    S.inInstance = false
+    eq(E.MarkEntranceHere(nil), false)
+end)
+
+test("v1.1.0: MarkExactHere with UnitGUID(\"target\") NPC auto-detection; NpcPoints ranks by the corrected point", function()
+    wipeUser()
+    setPos(1457, 36.5, 21.0, "Alliance")
+    local res = E.RouteToPointResult({ mapID = 1457, x = 37.0, y = 21.9 }, "Цель", nil, "npc")
+    eq(res.npcId, nil)
+    eq(E.TargetOverrideKey(res), "spot:1457:37:22")
+    _G.UnitExists = function(u) return u == "target" end
+    _G.UnitGUID = function(u) return "Creature-0-4170-0-12-4163-00004ABCDE" end
+    local okX, key, ex = E.MarkExactHere(res)
+    _G.UnitExists, _G.UnitGUID = nil, nil
+    ok(okX, key); eq(key, "npc:4163"); eq(res.npcId, 4163)
+    near(ex.x, 36.5); near(ex.y, 21.0)
+    near(res.x, 36.5); near(res.y, 21.0)
+    local pts = AG.ServiceFinder.NpcPoints(4163)
+    eq(#pts, 1); ok(pts[1].userExact); near(pts[1].x, 36.5)
+    -- custom note + explicit position, rejection of indoor/stale
+    local okN = E.MarkExactHere(res, "у колонны", { mapID = 1457, x = 36.8, y = 21.4 })
+    ok(okN); eq(userDB()["npc:4163"].note, "у колонны")
+    eq((E.MarkExactHere(res, nil, { mapID = 1457, x = 36, y = 21, stale = true })), false)
+    wipeUser()
+    near(AG.ServiceFinder.NpcPoints(4163)[1].x, 37.0, 0.06, "QuestieDB spawn again")
+end)
+
+test("v1.1.0: RefineFreeText — «31.8 16.7 вход в пещеру» (entrance), «#1457 31.8, 16.7» (exact), «за водопадом» (note)", function()
+    wipeUser()
+    setPos(1457, 40.0, 50.0, "Alliance")
+    local res = E.Query("тренер")
+    local okA, kindA, keyA = E.RefineFreeText(res, "31.8 16.7 вход в пещеру")
+    ok(okA, kindA); eq(kindA, "entrance"); eq(keyA, "npc:4163")
+    local via = userDB()["npc:4163"].via[1]
+    eq(via.mapID, 1457); near(via.x, 31.8); near(via.y, 16.7); eq(via.title, "вход в пещеру")
+    local okB, kindB = E.RefineFreeText(res, "#1457 36.4, 21.0")
+    ok(okB); eq(kindB, "exact")
+    near(userDB()["npc:4163"].exact.x, 36.4); near(res.steps[#res.steps].x, 36.4)
+    local okC, kindC = E.RefineFreeText(res, "за водопадом")
+    ok(okC); eq(kindC, "note"); eq(userDB()["npc:4163"].note, "за водопадом")
+    contains(res.steps[#res.steps].note, "за водопадом")
+    eq(E.RefineFreeText(res, "36.4, 21.0 second floor", "entrance") and select(2, E.RefineFreeText(res, "36.4, 21.0 second floor", "entrance")), "entrance")
+    eq(select(2, E.RefineFreeText(res, "45 55 upstairs")), "entrance", "English keyword")
+    local bad, err = E.RefineFreeText(res, "150 20 вход")
+    eq(bad, false); eq(err, AG.L.ERR_REFINE_COORDS)
+    eq((E.RefineFreeText(res, "#1457 вход")), false)
+    eq((E.RefineFreeText(res, "   ")), false)
+    ok(E.IsEntranceText("Спуск в ПОДВАЛ") and E.IsEntranceText("Second Floor") and not E.IsEntranceText("за водопадом"))
+end)
+
+test("v1.1.0: ResetUserOverride deletes the key and recomputes the route", function()
+    setPos(1457, 40.0, 50.0, "Alliance")
+    local res = E.Query("тренер")
+    ok(res.hasUserOverride, "override from previous test applies")
+    local had, key = E.ResetUserOverride(res)
+    ok(had); eq(key, "npc:4163")
+    eq(userDB()["npc:4163"], nil)
+    eq(res.hasUserOverride, false)
+    near(res.steps[1].x, 31.8); near(res.steps[#res.steps].x, 37.0)
+    eq((E.ResetUserOverride(res)), false, "nothing left to reset")
+end)
+
+test("v1.1.0: ExportUserOverrides / ImportUserOverrides round-trip (escapes | ; : %, chat || and glued records)", function()
+    wipeUser()
+    local uo = userDB()
+    uo["npc:4163"] = { key = "npc:4163", mapID = 1457, exact = { mapID = 1457, x = 36.45, y = 21.0 },
+        via = { { mapID = 1457, x = 31.8, y = 16.7, title = "Вход: корни; 100% | лево" }, { mapID = 1457, x = 34, y = 19, title = "Дверь" } },
+        note = "за водопадом: 2 этаж" }
+    uo["place:hallofthanes"] = { key = "place:hallofthanes", mapID = 1455, via = { { mapID = 1455, x = 40, y = 50, title = "Паутина" } } }
+    uo["spot:2521:50:34"] = { key = "spot:2521:50:34", mapID = 2521, note = "пещера бандитов" }
+    local text, n = E.ExportUserOverrides()
+    eq(n, 3)
+    local lines = {}
+    for l in text:gmatch("[^\n]+") do lines[#lines + 1] = l end
+    eq(lines[1], "# WhereTo User Overrides v1.1.0")
+    eq(lines[2], "WHERETO1|npc:4163|1457|1457:36.5:21.0|1457:31.8:16.7:Вход%3A корни%3B 100%25 %7C лево;1457:34.0:19.0:Дверь|за водопадом%3A 2 этаж")
+    eq(lines[3], "WHERETO1|place:hallofthanes|1455||1455:40.0:50.0:Паутина|")
+    eq(lines[4], "WHERETO1|spot:2521:50:34|2521|||пещера бандитов")
+    wipeUser()
+    local imp, rej = E.ImportUserOverrides(text .. "\nWHERETO1|bogus|1||| x\nmalformed line")
+    eq(imp, 3); eq(rej, 1)
+    local e = userDB()["npc:4163"]
+    eq(e.mapID, 1457); near(e.exact.x, 36.5); eq(#e.via, 2)
+    eq(e.via[1].title, "Вход: корни; 100% | лево"); eq(e.note, "за водопадом: 2 этаж")
+    eq(userDB()["spot:2521:50:34"].spot.x, 50)
+    local again = E.ExportUserOverrides()
+    eq(again, text, "stable round-trip")
+    -- chat: pipes typed as ||, several records on one line, via /kuda import
+    wipeUser()
+    local oneLine = (lines[2] .. " " .. lines[3]):gsub("|", "||")
+    chatLog = {}
+    eq(SlashCmdList.WHERETO("import " .. oneLine), nil)
+    eq(AG.Slash("import " .. oneLine), 2)
+    eq(userDB()["place:hallofthanes"].via[1].title, "Паутина")
+    contains(table.concat(chatLog, "\n"), "Импортировано уточнений: 2")
+    wipeUser()
+end)
+
+test("v1.1.0: TargetOverrideKey priority npc > quest > place > spot, spot key from the original point", function()
+    eq(E.TargetOverrideKey({ npcId = 5, questID = 7, placeKey = "x", mapID = 1, x = 1, y = 1 }), "npc:5")
+    eq(E.TargetOverrideKey({ questID = 7, placeKey = "x" }), "quest:7")
+    eq(E.TargetOverrideKey({ questID = 7, placeKey = "x", target = { noQuestVia = true } }), "place:x")
+    eq(E.TargetOverrideKey({ placeKey = "tram" }), "place:tram")
+    eq(E.TargetOverrideKey({ mapID = 1457, x = 31.84, y = 16.5, origX = 30.4, origY = 15.6, origMapID = 1457 }), "spot:1457:30:16")
+    eq(E.TargetOverrideKey({}), nil)
+    setPos(1455, 50, 50, "Alliance")
+    local p = E.Query("чт")
+    eq(E.TargetOverrideKey(p), "place:hallofthanes")
+    E.MarkEntranceHere(p, "Мой спуск", { mapID = 1455, x = 40, y = 50 })
+    local p2 = E.Query("чт")
+    ok(p2.hasUserOverride); contains(p2.steps[1].title, "Мой спуск")
+    eq(p2.steps[#p2.steps].mapID, 1455); near(p2.steps[#p2.steps].x, 27.6)
+    E.ResetUserOverride(p2)
+    contains(E.Query("чт").steps[1].title, "Высокий Трон")
+    wipeUser()
+end)
+
+local function shownCount(list, from, to)
+    local n = 0
+    for i = from, to do if list[i] and list[i]:IsShown() then n = n + 1 end end
+    return n
+end
+
+test("v1.1.0: OS-style resizable window (UI.Relayout 520x356 / 920x700, bounds, grip, OnSizeChanged, saved size)", function()
+    local UI = AG.UI
+    setPos(1455, 51.9, 11.7, "Alliance")
+    UI.Show("quests")
+    UI.RunSearch("руины лордаэрона")
+    eq(#UI.listRows, 22, "pool of 22 list rows")
+    eq(UI.W, 680); eq(UI.H, 484); eq(UI.visibleListSlots, 12); eq(UI.visibleStepSlots, 4)
+    UI.Relayout(520, 356)
+    eq(UI.frame.__w, 520); eq(UI.frame.__h, 356)
+    eq(UI.LEFT_W, 188); eq(UI.RIGHT_W, 304); eq(UI.visibleListSlots, 7); eq(UI.visibleStepSlots, 2)
+    eq(UI.left.__w, 188); eq(UI.right.__w, 314); eq(UI.searchBox.__w, 354); eq(UI.footer.__w, 496)
+    eq(shownCount(UI.listRows, 8, 22), 0, "rows beyond 7 hidden")
+    eq(shownCount(UI.stepRows, 1, #UI.stepRows), 2, "two step rows at minimum height")
+    ok(UI.stepNextBtn:IsShown(), "step paging")
+    eq(UI.chips[8].__w, math.floor((520 - 24 - 28) / 8))
+    UI.Relayout(920, 700)
+    eq(UI.LEFT_W, 280); eq(UI.RIGHT_W, 612); eq(UI.visibleListSlots, 21); eq(UI.visibleStepSlots, 8)
+    eq(shownCount(UI.stepRows, 1, #UI.stepRows), 7, "all 7 steps visible")
+    eq(UI.stepRows[1].__w, 608)
+    UI.Relayout(2000, 100)
+    eq(UI.W, 980); eq(UI.H, 356, "clamped to bounds")
+    -- grip + OnSizeChanged
+    ok(UI.resizeGrip, "grip"); eq(UI.resizeGrip.__w, 18)
+    UI.resizeGrip:GetScript("OnMouseDown")(UI.resizeGrip, "LeftButton")
+    UI.frame:SetSize(800, 600)
+    UI.resizeGrip:GetScript("OnMouseUp")(UI.resizeGrip, "LeftButton")
+    eq(_G.WhereToDB.windowSize.w, 800); eq(_G.WhereToDB.windowSize.h, 600); eq(UI.W, 800)
+    UI.frame:GetScript("OnSizeChanged")(UI.frame, 700, 500)
+    eq(UI.W, 700); eq(UI.H, 500)
+    local m = UI.ComputeLayout(680, 484)
+    eq(m.left, 224); eq(m.right, 428)
+    UI.Relayout(680, 484)
+    _G.WhereToDB.windowSize = nil
+    eq(UI.visibleListSlots, 12)
+end)
+
+test("v1.1.0: Mini-Tracker HUD (UI.SetMiniMode true/false, step line, ◀ ▶ buttons, auto-update)", function()
+    local UI = AG.UI
+    setPos(1455, 51.9, 11.7, "Alliance")
+    UI.RunSearch("руины лордаэрона")
+    eq(UI.miniBtn:GetText(), "Мини")
+    click(UI.miniBtn)
+    local mf = _G.WhereToMiniFrame
+    ok(mf and mf:IsShown(), "mini shown"); ok(not UI.frame:IsShown(), "main window hidden")
+    eq(_G.WhereToDB.miniMode, true); eq(mf.__strata, "MEDIUM"); eq(mf.__w, 284); eq(mf.__h, 108)
+    contains(mf.stepText:GetText(), "Шаг 1/7: Подземный поезд")
+    contains(mf.title:GetText(), "Руины Лордаэрона")
+    click(mf.nextBtn)
+    eq(AG.TomTomBridge.currentRoute.activeIndex, 2)
+    contains(mf.stepText:GetText(), "Шаг 2/7")
+    click(mf.prevBtn)
+    contains(mf.stepText:GetText(), "Шаг 1/7")
+    setPos(1453, 72.0, 27.6); fireZone()
+    contains(mf.stepText:GetText(), "Шаг 2/7", "auto-updates when TomTomBridge advances")
+    mf:GetScript("OnDragStop")(mf)
+    ok(_G.WhereToDB.miniPos, "mini position saved")
+    click(mf.expandBtn)
+    ok(not mf:IsShown()); ok(UI.frame:IsShown()); eq(_G.WhereToDB.miniMode, false)
+    eq(UI.SetMiniMode(true), true); click(mf.closeBtn)
+    ok(not mf:IsShown()); eq(_G.WhereToDB.miniMode, false)
+    AG.Slash("mini"); ok(mf:IsShown())
+    AG.Slash("mini"); ok(not mf:IsShown())
+    UI.frame:Hide()
+end)
+
+test("v1.1.0: 3x smaller floating button 68x20 (/kuda | /wt label), /kuda scale 75|100|125", function()
+    local UI = AG.UI
+    local fb = _G.WhereToFloatingButton
+    eq(fb.__w, 68); eq(fb.__h, 20)
+    ok(156 * 28 / (fb.__w * fb.__h) >= 3.2, "area at least 3.2x smaller")
+    eq(UI.floatLabel:GetText(), AG.ICON .. " |cFF00FFAA/kuda|r")
+    AG.SetLocale("enUS"); UI.RefreshLocaleLabels()
+    eq(UI.floatLabel:GetText(), AG.ICON .. " |cFF00FFAA/wt|r")
+    AG.SetLocale("ruRU"); UI.RefreshLocaleLabels()
+    SlashCmdList.WHERETO("scale 75")
+    eq(_G.WhereToDB.buttonScale, 0.75); eq(fb.__scale, 0.75)
+    eq(AG.Slash("scale 125"), true); eq(fb.__scale, 1.25)
+    eq(AG.Slash("scale 50"), false); eq(fb.__scale, 1.25, "invalid scale ignored")
+    eq(AG.Slash("масштаб 100"), true); eq(fb.__scale, 1.0)
+    -- Shift-drag still never turns into a click
+    fb:GetScript("OnMouseDown")(fb, "LeftButton")
+    fb:GetScript("OnMouseUp")(fb, "LeftButton")
+    click(fb, "LeftButton"); ok(UI.frame:IsShown()); click(fb, "LeftButton"); ok(not UI.frame:IsShown())
+end)
+
+test("v1.1.0: route card — [Через полётку]/[Своим ходом] toggle + refinement bar ([Вход здесь] [Это здесь] [Уточнить] [Сброс] [Экспорт])", function()
+    local UI = AG.UI
+    wipeUser()
+    _G.WhereToDB.preferFlight = nil
+    S.class = "ROGUE"
+    setPos(1439, 37.0, 44.0, "Alliance")
+    UI.Show("quests")
+    UI.RunSearch("тренер")
+    ok(UI.lastResult.hasFlightOption)
+    ok(UI.flightBtn:IsShown()); eq(UI.flightBtn:GetText(), "Через полётку")
+    click(UI.flightBtn)
+    eq(UI.lastResult.usingFlight, true); eq(UI.lastResult.steps[1].kind, "flight")
+    eq(UI.flightBtn:GetText(), "Своим ходом")
+    contains(UI.stepRows[1].text:GetText(), "Полётка: Аубердин → Рут'теран")
+    click(UI.flightBtn)
+    eq(UI.lastResult.steps[1].kind, "ship"); eq(UI.flightBtn:GetText(), "Через полётку")
+    _G.WhereToDB.preferFlight = nil
+    -- refinement bar
+    ok(UI.refineBar:IsShown())
+    eq(UI.entranceBtn:GetText(), "Вход здесь"); eq(UI.exactBtn:GetText(), "Это здесь"); eq(UI.refineBtn:GetText(), "Уточнить")
+    ok(not UI.resetOverrideBtn:IsShown(), "no override yet"); ok(not UI.exportBtn:IsShown(), "nothing to export")
+    setPos(1439, 37.2, 44.1)
+    click(UI.entranceBtn)
+    ok(UI.lastResult.hasUserOverride)
+    ok(UI.resetOverrideBtn:IsShown()); eq(UI.resetOverrideBtn:GetText(), "Сброс")
+    ok(UI.exportBtn:IsShown()); eq(UI.exportBtn:GetText(), "Экспорт")
+    click(UI.refineBtn)
+    ok(UI.refineEditRow:IsShown()); ok(UI.refineEdit.__focus)
+    UI.refineEdit:SetText("на 2 этаже слева")
+    UI.refineEdit:GetScript("OnEnterPressed")(UI.refineEdit)
+    ok(not UI.refineEditRow:IsShown())
+    eq(userDB()["npc:4163"].note, "на 2 этаже слева")
+    click(UI.refineBtn); UI.refineEdit:GetScript("OnEscapePressed")(UI.refineEdit); ok(not UI.refineEditRow:IsShown())
+    chatLog = {}
+    click(UI.exportBtn)
+    local dlg = _G.WhereToExportDialog
+    ok(dlg and dlg:IsShown(), "export dialog"); eq(dlg.__strata, "MEDIUM")
+    ok(dlg.edit.__highlighted and dlg.edit.__focus, "text pre-highlighted for Ctrl+C")
+    contains(dlg.edit:GetText(), "WHERETO1|npc:4163|")
+    contains(table.concat(chatLog, "\n"), "Уточнений для экспорта: 1")
+    dlg.edit:GetScript("OnEscapePressed")(dlg.edit); ok(not dlg:IsShown())
+    -- [Это здесь] while targeting nothing: spot of the target -> npc key kept
+    setPos(1439, 37.0, 44.0)
+    click(UI.exactBtn)
+    ok(userDB()["npc:4163"].exact, "exact saved")
+    click(UI.resetOverrideBtn)
+    eq(userDB()["npc:4163"], nil); ok(not UI.resetOverrideBtn:IsShown())
+    -- /kuda export with nothing saved
+    chatLog = {}
+    eq(AG.Slash("export"), nil)
+    contains(table.concat(chatLog, "\n"), "Уточнений пока нет")
+    -- not-found result hides the bar
+    UI.RunSearch("абракадабра неизвестная")
+    ok(not UI.refineBar:IsShown()); ok(not UI.flightBtn:IsShown())
+    UI.frame:Hide()
+end)
+
+test("v1.1.0: bilingual ruRU/enUS parity — every RU key exists in EN and vice versa, new labels switch cleanly", function()
+    local RU, EN = AG.LOCALES.ruRU, AG.LOCALES.enUS
+    for k, v in pairs(RU) do ok(EN[k] ~= nil, "EN missing " .. k); eq(type(EN[k]), type(v), "type " .. k) end
+    for k in pairs(EN) do ok(RU[k] ~= nil, "RU missing " .. k) end
+    for _, k in ipairs({ "BTN_FLIGHT_ON", "BTN_FLIGHT_OFF", "BTN_ENTRANCE_HERE", "BTN_EXACT_HERE", "BTN_REFINE", "BTN_RESET_OVERRIDE",
+        "BTN_EXPORT", "BTN_MINI", "MINI_EXPAND", "MINI_STEP_FMT", "USER_ENTRANCE_TITLE", "ERR_REFINE_INDOOR", "EXPORT_HINT", "HELP_LINE4", "TT_RESIZE" }) do
+        ok(RU[k] and EN[k] and RU[k] ~= "" and EN[k] ~= "", "key " .. k)
+    end
+    eq(EN.BTN_FLIGHT_ON, "Via Flight"); eq(EN.BTN_FLIGHT_OFF, "By Ground/Ship")
+    eq(RU.BTN_FLIGHT_ON, "Через полётку"); eq(RU.BTN_FLIGHT_OFF, "Своим ходом")
+    local UI = AG.UI
+    AG.SetLocale("enUS"); UI.RefreshLocaleLabels()
+    eq(UI.entranceBtn:GetText(), "Entrance Here"); eq(UI.exactBtn:GetText(), "Exact Spot"); eq(UI.refineBtn:GetText(), "Refine")
+    eq(UI.exportBtn:GetText(), "Export"); eq(UI.miniBtn:GetText(), "Mini"); eq(_G.WhereToMiniFrame.expandBtn:GetText(), "Window")
+    chatLog = {}
+    AG.Slash("help")
+    contains(table.concat(chatLog, "\n"), "/wt mini")
+    AG.SetLocale("ruRU"); UI.RefreshLocaleLabels()
+    eq(UI.entranceBtn:GetText(), "Вход здесь"); eq(_G.WhereToMiniFrame.expandBtn:GetText(), "Окно")
+end)
+
+test("v1.1.0: Midnight 16001 zero-taint static scan + strict Lua 5.1 (no \\xNN, no bitwise ops, MEDIUM strata only)", function()
+    for i = 1, #luaFiles do
+        local f = luaFiles[i]
+        local code = readFile(f):gsub("%-%-[^\n]*", "")
+        ok(not code:find("UISpecialFrames", 1, true), "UISpecialFrames in " .. f)
+        ok(not code:find("SetSelectedQuest", 1, true), "SetSelectedQuest in " .. f)
+        ok(not code:find("SelectQuestLogEntry", 1, true), "SelectQuestLogEntry in " .. f)
+        ok(not code:find("UIErrorsFrame", 1, true), "UIErrorsFrame in " .. f)
+        ok(not code:find("SlashCmdList%s*=[^=]"), "SlashCmdList reassigned in " .. f)
+        ok(not code:find("CreateFrame%b()") or not (code:find("CreateFrame%([^)]*WorldMapFrame") or code:find("CreateFrame%([^)]*QuestLogFrame") or code:find("CreateFrame%([^)]*QuestMapFrame")), "Blizzard parent in " .. f)
+        ok(not code:find("SetParent%(%s*_?G?%.?WorldMapFrame") and not code:find("SetParent%(%s*QuestMapFrame") and not code:find("SetParent%(%s*QuestLogFrame"), "SetParent to Blizzard frame in " .. f)
+        ok(not code:find("\\x%x%x"), "\\xNN escape in " .. f)
+        ok(not code:find("[^<]<<[^<]") and not code:find(">>"), "bitwise shift in " .. f)
+        local bare = code:gsub('\\"', ""):gsub('"[^"\n]*"', '""')
+        ok(not bare:find("%s&%s"), "bitwise & in " .. f)
+        for strata in code:gmatch("SetFrameStrata%(%s*\"(%u+)\"") do eq(strata, "MEDIUM", "strata in " .. f) end
+        ok(not code:find("ReloadUI", 1, true), "ReloadUI in " .. f)
+    end
+    for _, fr in ipairs(createdFrames) do
+        ok(fr.__parent ~= _G.WorldMapFrame and fr.__parent ~= _G.QuestLogFrame, "frame parented to Blizzard UI")
+        if fr.__strata then eq(fr.__strata, "MEDIUM") end
+    end
+    eq(#uiErrors, 0, "UIErrorsFrame untouched")
+    eq(type(SlashCmdList.WHERETO), "function"); eq(type(SlashCmdList.WHERETOWAY), "function")
+end)
+
+test("v1.1.0: version 1.1.0 everywhere (4 .toc, WT.VERSION, build_bundle ships OverridesDB.lua)", function()
+    eq(AG.VERSION, "1.1.0")
+    for _, t in ipairs({ "WhereTo.toc", "WhereTo_Forever.toc", "WhereTo_Camelot.toc", "WhereTo_Vanilla.toc" }) do
+        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.0")
+    end
+    local bb = readFile(ROOT .. "/build_bundle.py")
+    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.0.zip")
+    removeTrainers()
+    wipeUser()
+    _G.WhereToDB.preferFlight = nil
+end)
+
 test("no unexpected global variables leaked", function()
     local allowed = {
         WhereTo = true, WhereToDB = true, WhereTo_OnAddonCompartmentClick = true,
         WhereToNavigatorFrame = true, WhereToNavigatorSearch = true, WhereToFloatingButton = true,
         WhereToNavigatorBtn_QuestLog = true, WhereToNavigatorBtn_WorldMap = true,
+        WhereToMiniFrame = true, WhereToExportDialog = true,
     }
     local bad = {}
     for k in pairs(_G) do

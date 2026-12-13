@@ -1,5 +1,12 @@
 # WhereTo Changelog
 
+## v1.1.0 (2026-12-13)
+- **3-layer micro-navigation**: your own refinements (`WhereToDB.userOverrides`) > built-in `OverridesDB.lua` (caves, burrows, cellars, multi-floor houses, WoW Forever Zephras Isle) > QuestieDB. Same-map routes now get entrance steps too (e.g. Darnassus rogue trainer via the Hollow Tree Burrow entrance); steps you have already passed are skipped.
+- Stormwind Forever/Classic layout auto-detection (Slaughtered Lamb basement entrance on both).
+- **[Via Flight] / [By Ground/Ship]** route toggle with 40+ flight hubs on both continents; the arrow waits at the flight master and jumps ahead on landing.
+- Route card refinement bar: **[Entrance Here] [Exact Spot] [Refine] [Reset] [Export]**, free-form input (`31.8 16.7 entrance under roots`, `#1457 31.8 16.7`, or a plain note), `/kuda export` + `/kuda import <text>`.
+- Resizable main window (520x356 .. 980x760, bottom-right grip, size/position saved), **Mini-Tracker HUD** (`[Mini]`, `/kuda mini`), 68x20 floating button with `/kuda scale 75|100|125`.
+
 ## v1.0.0 (2026-12-13)
 - Initial public release of **WhereTo** (`Interface: 16001` WoW Forever & `11508` Classic Era).
 - Multi-hop Dijkstra travel router across Kalimdor, Eastern Kingdoms, and custom **WoW Forever** zones (Zephras Isle, Riverglades, Mount Hyjal, Shen'dralas), ships (Stormwind Harbor ⇄ Auberdine, Auberdine → Menethil / Baradin Bay → Southshore loop, Ratchet ⇄ Booty Bay, Goblin Ferry, Skycutters), Deeprun Tram, and Horde Zeppelins.

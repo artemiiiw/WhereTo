@@ -1,5 +1,5 @@
--- WhereTo.lua — WhereTo v1.0.0 («Куда идти») — Azeroth & WoW Forever GPS Navigator
--- Main window, floating HUD button, prerequisite checker, slash commands
+-- WhereTo.lua — WhereTo v1.1.0 («Куда идти») — Azeroth & WoW Forever GPS Navigator
+-- Resizable main window, Mini-Tracker HUD, compact floating button, refinement bar, prerequisite checker, slash commands
 -- (/kuda, /куда, /wt, /whereto, /wtway, /kudaway), and automatic cross-zone arrow switching.
 -- ZERO UI reloads, ZERO Blizzard UI taint (Midnight 16001 compliant).
 
@@ -8,7 +8,7 @@ ns = ns or {}
 local WT = _G.WhereTo or {}
 _G.WhereTo = WT
 
-WT.VERSION = "1.0.0"
+WT.VERSION = "1.1.0"
 -- Custom packaged icon + safe Blizzard texture escapes (WoW fonts have no emoji glyphs).
 WT.ICON = "|TInterface\\AddOns\\WhereTo\\Media\\Icon:14:14|t"
 WT.ICON_TEXT = WT.ICON
@@ -42,10 +42,15 @@ end
 local UI = {}
 WT.UI = UI
 
-local W, H = 700, 488
-local LEFT_W, RIGHT_W = 236, 434
-local MAX_LIST_SLOTS = 12
-local MAX_VISIBLE_STEPS = 4
+-- OS-style resizable window: default / min / max sizes; list & step slots follow the height.
+local DEFAULT_W, DEFAULT_H = 680, 484
+local MIN_W, MIN_H, MAX_W, MAX_H = 520, 356, 980, 760
+local LIST_POOL = 22
+UI.DEFAULT_W, UI.DEFAULT_H = DEFAULT_W, DEFAULT_H
+UI.MIN_W, UI.MIN_H, UI.MAX_W, UI.MAX_H = MIN_W, MIN_H, MAX_W, MAX_H
+UI.LIST_POOL = LIST_POOL
+UI.FLOAT_W, UI.FLOAT_H = 68, 20
+UI.MINI_W, UI.MINI_H = 284, 108
 local CHIP_DEFS = {
     { key = "repair", lkey = "CHIP_REPAIR" },
     { key = "flight", lkey = "CHIP_FLIGHT" },
@@ -117,10 +122,15 @@ function UI.UpdateContextBar()
 end
 
 function UI.RefreshLocaleLabels()
-    if not UI.frame then return end
+    if not UI.frame then
+        if UI.floatLabel then UI.floatLabel:SetText(WT.ICON .. " " .. L().FLOAT_LABEL) end
+        UI.RefreshMiniLabels()
+        return
+    end
     local loc = L()
     UI.title:SetText(WT.ICON .. " |cFF00FFAA" .. loc.ADDON_TITLE .. "|r")
     UI.clearBtn:SetText(WT.ICON_CLEAR .. " " .. loc.CLEAR_BTN)
+    UI.miniBtn:SetText(loc.BTN_MINI)
     UI.resetCtxBtn:SetText(loc.RESET_CTX_BTN)
     for i = 1, #CHIP_DEFS do
         if UI.chips[i] then UI.chips[i]:SetText(loc[CHIP_DEFS[i].lkey]) end
@@ -133,26 +143,158 @@ function UI.RefreshLocaleLabels()
             UI.stepRows[i].arrowBtn:SetText(WT.ICON_ARROW .. " " .. loc.BTN_STEP_ARROW)
         end
     end
+    UI.entranceBtn:SetText(loc.BTN_ENTRANCE_HERE)
+    UI.exactBtn:SetText(loc.BTN_EXACT_HERE)
+    UI.refineBtn:SetText(loc.BTN_REFINE)
+    UI.resetOverrideBtn:SetText(loc.BTN_RESET_OVERRIDE)
+    UI.exportBtn:SetText(loc.BTN_EXPORT)
+    UI.refineOkBtn:SetText(loc.BTN_OK)
+    if UI.lastResult and UI.lastResult.hasFlightOption then
+        UI.flightBtn:SetText(UI.lastResult.usingFlight and loc.BTN_FLIGHT_OFF or loc.BTN_FLIGHT_ON)
+    end
     if UI.floatLabel then UI.floatLabel:SetText(WT.ICON .. " " .. loc.FLOAT_LABEL) end
+    UI.RefreshMiniLabels()
     UI.UpdatePrereqBadge()
     UI.UpdateContextBar()
+end
+
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+--- Pure layout metrics for a window size (clamped to 520x356 .. 980x760).
+function UI.ComputeLayout(w, h)
+    w = clamp(math.floor((tonumber(w) or DEFAULT_W) + 0.5), MIN_W, MAX_W)
+    h = clamp(math.floor((tonumber(h) or DEFAULT_H) + 0.5), MIN_H, MAX_H)
+    local left = math.max(188, math.min(280, math.floor(w * 0.33)))
+    return {
+        w = w, h = h, left = left, right = w - left - 28,
+        listSlots = math.max(7, math.min(LIST_POOL, math.floor((h - 196) / 24))),
+        stepSlots = math.max(2, math.min(8, math.floor((h - 280) / 48))),
+    }
+end
+
+local function setLayoutMetrics(m)
+    UI.W, UI.H, UI.LEFT_W, UI.RIGHT_W = m.w, m.h, m.left, m.right
+    UI.visibleListSlots, UI.visibleStepSlots = m.listSlots, m.stepSlots
+end
+setLayoutMetrics(UI.ComputeLayout(DEFAULT_W, DEFAULT_H))
+
+local function refineBarHeight()
+    local hgt = 24
+    if UI.refineEditRow and UI.refineEditRow:IsShown() then hgt = hgt + 26 end
+    return hgt
+end
+
+--- Lay the refinement bar buttons out left-to-right (optional ones only when relevant).
+function UI.LayoutRefineBar()
+    if not UI.refineBar then return end
+    local order = { UI.entranceBtn, UI.exactBtn, UI.refineBtn }
+    if UI.resetOverrideBtn:IsShown() then order[#order + 1] = UI.resetOverrideBtn end
+    if UI.exportBtn:IsShown() then order[#order + 1] = UI.exportBtn end
+    local gap = 3
+    local bw = math.floor((UI.RIGHT_W - gap * 4) / 5)
+    UI.refineBar:SetSize(UI.RIGHT_W, 20)
+    for i = 1, #order do
+        local b = order[i]
+        b:SetSize(bw, 20)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", UI.refineBar, "LEFT", (i - 1) * (bw + gap), 0)
+    end
+    if UI.refineEditRow then
+        UI.refineEditRow:SetSize(UI.RIGHT_W, 22)
+        UI.refineEdit:SetSize(UI.RIGHT_W - 62, 20)
+    end
+end
+
+--- Re-layout every widget for a new window size (OnSizeChanged / resize grip / tests).
+function UI.Relayout(w, h, fromSizeEvent)
+    if UI._inRelayout then return end
+    local m = UI.ComputeLayout(w or UI.W, h or UI.H)
+    setLayoutMetrics(m)
+    local f = UI.frame
+    if not f then return m end
+    UI._inRelayout = true
+    if not fromSizeEvent or m.w ~= w or m.h ~= h then f:SetSize(m.w, m.h) end
+    local W, H, LW, RW = m.w, m.h, m.left, m.right
+    UI.contextBar:SetSize(W - 24, 20)
+    UI.searchBox:SetSize(W - 166, 24)
+    local chipW = math.floor((W - 24 - 7 * 4) / 8)
+    for i = 1, #UI.chips do
+        local b = UI.chips[i]
+        b:SetSize(chipW, 22)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 12 + (i - 1) * (chipW + 4), -88)
+    end
+    UI.left:SetSize(LW, H - 138)
+    for slot = 1, #UI.listRows do UI.listRows[slot]:SetSize(LW - 8, 22) end
+    UI.listDownBtn:SetSize(math.min(142, LW - 92), 20)
+    UI.right:SetSize(RW + 10, H - 138)
+    UI.cardSub:SetWidth(RW - 8)
+    UI.pill:SetSize(RW - 6, 22)
+    UI.pill.text:SetWidth(RW - 16)
+    UI.cardNotes:SetWidth(RW - 8)
+    for i = 1, #UI.stepRows do
+        UI.stepRows[i]:SetWidth(RW - 4)
+        UI.stepRows[i].text:SetWidth(RW - 106)
+    end
+    UI.footer:SetSize(W - 24, 16)
+    UI.LayoutRefineBar()
+    UI._inRelayout = false
+    UI.RenderListSlots()
+    if UI.lastResult then UI.Render(UI.lastResult, true) end
+    return m
+end
+
+local function saveWindowGeometry(f)
+    local w = (f.GetWidth and f:GetWidth()) or UI.W
+    local h = (f.GetHeight and f:GetHeight()) or UI.H
+    if type(w) ~= "number" then w = UI.W end
+    if type(h) ~= "number" then h = UI.H end
+    local m = UI.ComputeLayout(w, h)
+    DB().windowSize = { w = m.w, h = m.h }
+    return m
 end
 
 function UI.Create()
     if UI.frame then return UI.frame end
     local loc = L()
+    local db = DB()
+    local ws = db.windowSize
+    local m = UI.ComputeLayout(type(ws) == "table" and ws.w or DEFAULT_W, type(ws) == "table" and ws.h or DEFAULT_H)
+    setLayoutMetrics(m)
+    local W, H, LEFT_W, RIGHT_W = m.w, m.h, m.left, m.right
+
     local f = CreateFrame("Frame", "WhereToNavigatorFrame", UIParent)
     UI.frame = f
     f:SetSize(W, H)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 50)
+    local wp = db.windowPos
+    if type(wp) == "table" and wp.point and wp.x and wp.y then
+        f:SetPoint(wp.point, UIParent, wp.relPoint or wp.point, wp.x, wp.y)
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 50)
+    end
     f:SetFrameStrata("MEDIUM")
     if f.SetToplevel then f:SetToplevel(true) end
     f:SetMovable(true)
+    f:SetResizable(true)
+    if f.SetResizeBounds then
+        f:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H) -- Midnight 12.0
+    else
+        if f.SetMinResize then f:SetMinResize(MIN_W, MIN_H) end -- legacy clients
+        if f.SetMaxResize then f:SetMaxResize(MAX_W, MAX_H) end
+    end
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        DB().windowPos = { point = point, relPoint = relPoint, x = x, y = y }
+    end)
     Bg(f, 0.02, 0.09, 0.10, 0.96)
     local border = f:CreateTexture(nil, "BORDER")
     border:SetPoint("TOPLEFT", 0, 0)
@@ -170,7 +312,7 @@ function UI.Create()
 
     local coords = Text(f, "GameFontHighlightSmall")
     coords:SetPoint("LEFT", title, "RIGHT", 14, 0)
-    coords:SetPoint("RIGHT", f, "TOPRIGHT", -170, 0)
+    coords:SetPoint("RIGHT", f, "TOPRIGHT", -232, 0)
     coords:SetWordWrap(false)
     coords:SetText("")
     UI.coords = coords
@@ -184,6 +326,11 @@ function UI.Create()
     clear:SetPoint("TOPRIGHT", -34, -8)
     clear:SetScript("OnClick", function() UI.ClearArrow() end)
     UI.clearBtn = clear
+
+    local mini = Button(f, loc.BTN_MINI, 58, 20)
+    mini:SetPoint("RIGHT", clear, "LEFT", -4, 0)
+    mini:SetScript("OnClick", function() UI.SetMiniMode(true) end)
+    UI.miniBtn = mini
 
     -- Context indicator bar
     local ctxBar = CreateFrame("Frame", nil, f)
@@ -234,7 +381,7 @@ function UI.Create()
         UI.chips[c.key] = b
     end
 
-    -- Left column (Direct Button Slots)
+    -- Left column (Direct Button Slots, pool of 22 rows; visible count follows the window height)
     local left = CreateFrame("Frame", nil, f)
     left:SetSize(LEFT_W, H - 138)
     left:SetPoint("TOPLEFT", 10, -116)
@@ -254,7 +401,7 @@ function UI.Create()
     UI.tabPlaces = tp
 
     UI.listRows = {}
-    for slot = 1, MAX_LIST_SLOTS do
+    for slot = 1, LIST_POOL do
         local row = CreateFrame("Button", nil, left)
         row:SetSize(LEFT_W - 8, 22)
         row:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -28 - (slot - 1) * 24)
@@ -285,6 +432,7 @@ function UI.Create()
                 UI.RunPlace(self.placeKey)
             end
         end)
+        if slot > UI.visibleListSlots then row:Hide() end
         UI.listRows[slot] = row
     end
 
@@ -296,11 +444,11 @@ function UI.Create()
     end)
     UI.listUpBtn = upBtn
 
-    local downBtn = Button(left, loc.BTN_MORE, 142, 20)
+    local downBtn = Button(left, loc.BTN_MORE, math.min(142, LEFT_W - 92), 20)
     downBtn:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -4, 4)
     downBtn:SetScript("OnClick", function()
         local total = #(UI.listItems or {})
-        local maxOff = math.max(0, total - MAX_LIST_SLOTS)
+        local maxOff = math.max(0, total - UI.visibleListSlots)
         UI.listOffset = math.min(maxOff, (UI.listOffset or 0) + 6)
         UI.RenderListSlots()
     end)
@@ -308,7 +456,7 @@ function UI.Create()
 
     left:SetScript("OnMouseWheel", function(_, delta)
         local total = #(UI.listItems or {})
-        local maxOff = math.max(0, total - MAX_LIST_SLOTS)
+        local maxOff = math.max(0, total - UI.visibleListSlots)
         UI.listOffset = math.max(0, math.min(maxOff, (UI.listOffset or 0) - delta * 2))
         UI.RenderListSlots()
     end)
@@ -328,8 +476,8 @@ function UI.Create()
     right:SetScript("OnMouseWheel", function(_, delta)
         if not UI.lastResult or not UI.lastResult.steps then return end
         local total = #UI.lastResult.steps
-        if total <= MAX_VISIBLE_STEPS then return end
-        local maxOff = math.max(0, total - MAX_VISIBLE_STEPS)
+        if total <= UI.visibleStepSlots then return end
+        local maxOff = math.max(0, total - UI.visibleStepSlots)
         UI.stepOffset = math.max(0, math.min(maxOff, (UI.stepOffset or 0) - delta))
         UI.Render(UI.lastResult, true)
     end)
@@ -363,6 +511,17 @@ function UI.Create()
     allBtn:Hide()
     UI.allBtn = allBtn
 
+    -- [Через полётку] / [Своим ходом] (shown when the route has a flight alternative)
+    local flightBtn = Button(right, loc.BTN_FLIGHT_ON, 104, 20)
+    flightBtn:SetPoint("RIGHT", allBtn, "LEFT", -2, 0)
+    flightBtn:SetScript("OnClick", function() UI.ToggleFlight() end)
+    flightBtn:SetScript("OnEnter", function(self)
+        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L().TT_FLIGHT, 1, 1, 1); GameTooltip:Show() end
+    end)
+    flightBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    flightBtn:Hide()
+    UI.flightBtn = flightBtn
+
     local stepPrevBtn = Button(right, "▲", 24, 20)
     stepPrevBtn:SetPoint("RIGHT", allBtn, "LEFT", -2, 0)
     stepPrevBtn:SetScript("OnClick", function()
@@ -376,7 +535,7 @@ function UI.Create()
     stepNextBtn:SetPoint("RIGHT", stepPrevBtn, "LEFT", -2, 0)
     stepNextBtn:SetScript("OnClick", function()
         local total = (UI.lastResult and UI.lastResult.steps and #UI.lastResult.steps) or 0
-        UI.stepOffset = math.min(math.max(0, total - MAX_VISIBLE_STEPS), (UI.stepOffset or 0) + 1)
+        UI.stepOffset = math.min(math.max(0, total - UI.visibleStepSlots), (UI.stepOffset or 0) + 1)
         if UI.lastResult then UI.Render(UI.lastResult, true) end
     end)
     stepNextBtn:Hide()
@@ -392,6 +551,51 @@ function UI.Create()
     altLabel:Hide()
     UI.altLabel = altLabel
 
+    -- Refinement bar: [Вход здесь] [Это здесь] [Уточнить] [Сброс] [Экспорт] (+ inline EditBox above)
+    local bar = CreateFrame("Frame", nil, right)
+    bar:SetSize(RIGHT_W, 20)
+    bar:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 4, 4)
+    bar:Hide()
+    UI.refineBar = bar
+    local function barButton(lkey, ttKey, onClick)
+        local b = Button(bar, loc[lkey], 80, 20)
+        b:SetScript("OnClick", onClick)
+        b:SetScript("OnEnter", function(self)
+            if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L()[ttKey], 1, 1, 1); GameTooltip:Show() end
+        end)
+        b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        return b
+    end
+    UI.entranceBtn = barButton("BTN_ENTRANCE_HERE", "TT_ENTRANCE_HERE", function() UI.DoMarkEntrance() end)
+    UI.exactBtn = barButton("BTN_EXACT_HERE", "TT_EXACT_HERE", function() UI.DoMarkExact() end)
+    UI.refineBtn = barButton("BTN_REFINE", "TT_REFINE", function() UI.ToggleRefineInput() end)
+    UI.resetOverrideBtn = barButton("BTN_RESET_OVERRIDE", "TT_RESET_OVERRIDE", function() UI.DoResetOverride() end)
+    UI.exportBtn = barButton("BTN_EXPORT", "TT_EXPORT", function() UI.ShowExportDialog() end)
+    UI.resetOverrideBtn:Hide()
+    UI.exportBtn:Hide()
+
+    local editRow = CreateFrame("Frame", nil, right)
+    editRow:SetSize(RIGHT_W, 22)
+    editRow:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 4)
+    editRow:Hide()
+    UI.refineEditRow = editRow
+    local edit = CreateFrame("EditBox", nil, editRow, "InputBoxTemplate")
+    edit:SetSize(RIGHT_W - 62, 20)
+    edit:SetPoint("LEFT", editRow, "LEFT", 6, 0)
+    edit:SetAutoFocus(false)
+    edit:SetMaxLetters(160)
+    edit:SetScript("OnEnterPressed", function(self) UI.SubmitRefine(self:GetText()) end)
+    edit:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        UI.ToggleRefineInput(false)
+    end)
+    UI.refineEdit = edit
+    local okBtn = Button(editRow, loc.BTN_OK, 46, 20)
+    okBtn:SetPoint("LEFT", edit, "RIGHT", 6, 0)
+    okBtn:SetScript("OnClick", function() UI.SubmitRefine(edit:GetText()) end)
+    UI.refineOkBtn = okBtn
+    UI.LayoutRefineBar()
+
     -- Footer bar: version + clickable Prerequisite Status Badge
     local footer = CreateFrame("Button", nil, f)
     footer:SetSize(W - 24, 16)
@@ -401,12 +605,35 @@ function UI.Create()
     footerLeft:SetPoint("LEFT", 2, 0)
     footerLeft:SetText("WhereTo v" .. WT.VERSION .. "  |cFF666666(/kuda · /куда · /wt)|r")
     local prereqText = Text(footer, "GameFontHighlightSmall")
-    prereqText:SetPoint("RIGHT", -2, 0)
+    prereqText:SetPoint("RIGHT", -24, 0)
     prereqText:SetJustifyH("RIGHT")
     UI.prereqText = prereqText
     UI.prereqBtn = footer
+    UI.footer = footer
     footer:SetScript("OnClick", function() WT.PrintPrerequisites() end)
     UI.UpdatePrereqBadge()
+
+    -- OS-style bottom-right resize grip
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(18, 18)
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button == "LeftButton" then f:StartSizing("BOTTOMRIGHT") end
+    end)
+    grip:SetScript("OnMouseUp", function()
+        f:StopMovingOrSizing()
+        local gm = saveWindowGeometry(f)
+        UI.Relayout(gm.w, gm.h)
+    end)
+    grip:SetScript("OnEnter", function(self)
+        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L().TT_RESIZE, 1, 1, 1); GameTooltip:Show() end
+    end)
+    grip:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    UI.resizeGrip = grip
+    f:SetScript("OnSizeChanged", function(_, w, h) UI.Relayout(w, h, true) end)
 
     f:SetScript("OnShow", function()
         UI.UpdatePrereqBadge()
@@ -436,8 +663,10 @@ function UI.ShowHint()
     UI.cardSub:SetText(loc.HINT_SUB)
     UI.pill:Hide()
     UI.allBtn:Hide()
+    if UI.flightBtn then UI.flightBtn:Hide() end
     if UI.stepPrevBtn then UI.stepPrevBtn:Hide() end
     if UI.stepNextBtn then UI.stepNextBtn:Hide() end
+    UI.UpdateRefineBar(nil)
     UI.HideSteps()
 end
 
@@ -463,7 +692,7 @@ end
 
 function UI.UpdateListRowColors()
     if not UI.listRows then return end
-    for slot = 1, MAX_LIST_SLOTS do
+    for slot = 1, #UI.listRows do
         local row = UI.listRows[slot]
         if row and row:IsShown() then
             if row.isHeader then
@@ -483,13 +712,14 @@ function UI.RenderListSlots()
     if not UI.listRows then return end
     local loc = L()
     local items = UI.listItems or {}
-    local maxOff = math.max(0, #items - MAX_LIST_SLOTS)
+    local slots = UI.visibleListSlots
+    local maxOff = math.max(0, #items - slots)
     if (UI.listOffset or 0) > maxOff then UI.listOffset = maxOff end
     local off = UI.listOffset or 0
 
-    for slot = 1, MAX_LIST_SLOTS do
+    for slot = 1, #UI.listRows do
         local row = UI.listRows[slot]
-        local it = items[off + slot]
+        local it = (slot <= slots) and items[off + slot] or nil
         if it then
             row.isHeader = it.isHeader and true or false
             row.isFreeMode = it.isFreeMode and true or false
@@ -523,9 +753,9 @@ function UI.RenderListSlots()
     UI.UpdateListRowColors()
 
     if UI.listUpBtn and UI.listDownBtn then
-        if #items > MAX_LIST_SLOTS then
+        if #items > slots then
             UI.listUpBtn:Show()
-            UI.listDownBtn:SetText(string.format(loc.BTN_MORE_FMT, math.min(#items, off + MAX_LIST_SLOTS), #items))
+            UI.listDownBtn:SetText(string.format(loc.BTN_MORE_FMT, math.min(#items, off + slots), #items))
             UI.listDownBtn:Show()
         else
             UI.listUpBtn:Hide()
@@ -647,14 +877,14 @@ local function getStepRow(i)
     local row = UI.stepRows[i]
     if row then return row end
     row = CreateFrame("Button", nil, UI.right)
-    row:SetSize(RIGHT_W - 4, 44)
+    row:SetSize(UI.RIGHT_W - 4, 44)
     row:EnableMouse(true)
     if row.RegisterForClicks then row:RegisterForClicks("AnyUp") end
     local bg = Bg(row, 0.05, 0.15, 0.17, 0.85)
     row.bg = bg
     local fs = Text(row, "GameFontHighlightSmall")
     fs:SetPoint("TOPLEFT", 6, -4)
-    fs:SetWidth(RIGHT_W - 106)
+    fs:SetWidth(UI.RIGHT_W - 106)
     row.text = fs
     row:SetScript("OnClick", function(self) activateStep(self.stepIndex) end)
     row:SetScript("OnEnter", function(self)
@@ -687,17 +917,20 @@ end
 function UI.Render(res, keepStepOffset)
     UI.Create()
     local loc = L()
+    local RIGHT_W, SLOTS = UI.RIGHT_W, UI.visibleStepSlots
     UI.lastResult = res
     UI.HideSteps()
     UI.UpdatePrereqBadge()
-    if not res then return end
+    if not res then UI.UpdateRefineBar(nil); return end
     if not res.ok then
         UI.cardTitle:SetText(loc.NOT_FOUND)
         UI.cardSub:SetText(tostring(res.message or ""))
         UI.pill:Hide()
         UI.allBtn:Hide()
+        UI.flightBtn:Hide()
         if UI.stepPrevBtn then UI.stepPrevBtn:Hide() end
         if UI.stepNextBtn then UI.stepNextBtn:Hide() end
+        UI.UpdateRefineBar(nil)
         return
     end
     UI.cardTitle:SetText(tostring(res.title))
@@ -718,15 +951,30 @@ function UI.Render(res, keepStepOffset)
     end
     if #res.steps > 1 then UI.allBtn:Show() else UI.allBtn:Hide() end
 
+    -- [Через полётку] / [Своим ходом] next to [Все точки]
+    UI.stepPrevBtn:ClearAllPoints()
+    if res.hasFlightOption then
+        UI.flightBtn:SetText(res.usingFlight and loc.BTN_FLIGHT_OFF or loc.BTN_FLIGHT_ON)
+        UI.flightBtn:Show()
+        UI.stepPrevBtn:SetPoint("RIGHT", UI.flightBtn, "LEFT", -2, 0)
+        UI.cardTitle:SetWidth(math.max(90, RIGHT_W - 156 - 106))
+    else
+        UI.flightBtn:Hide()
+        UI.stepPrevBtn:SetPoint("RIGHT", UI.allBtn, "LEFT", -2, 0)
+        UI.cardTitle:SetWidth(math.max(90, RIGHT_W - 156))
+    end
+
     local totalSteps = #res.steps
+    local maxOffset = math.max(0, totalSteps - SLOTS)
     if not keepStepOffset then
-        if idx and idx > MAX_VISIBLE_STEPS then
-            UI.stepOffset = math.min(math.max(0, totalSteps - MAX_VISIBLE_STEPS), idx - 1)
+        if idx and idx > SLOTS then
+            UI.stepOffset = math.min(maxOffset, idx - 1)
         else
             UI.stepOffset = 0
         end
     end
-    if totalSteps > MAX_VISIBLE_STEPS then
+    UI.stepOffset = math.min(maxOffset, UI.stepOffset or 0)
+    if totalSteps > SLOTS then
         UI.stepPrevBtn:Show()
         UI.stepNextBtn:Show()
     else
@@ -736,7 +984,7 @@ function UI.Render(res, keepStepOffset)
 
     local y = -76
     local startIdx = (UI.stepOffset or 0) + 1
-    local stopIdx = math.min(totalSteps, startIdx + MAX_VISIBLE_STEPS - 1)
+    local stopIdx = math.min(totalSteps, startIdx + SLOTS - 1)
     local slot = 0
     for i = startIdx, stopIdx do
         slot = slot + 1
@@ -744,6 +992,8 @@ function UI.Render(res, keepStepOffset)
         local row = getStepRow(slot)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", UI.right, "TOPLEFT", 6, y)
+        row:SetWidth(RIGHT_W - 4)
+        row.text:SetWidth(RIGHT_W - 106)
         local active = (idx == i)
         local num = active and string.format("|cFF33FF66%d.|r", i) or string.format("|cFFFFD100%d.|r", i)
         local line = string.format("%s %s\n|cFFAAAAAA%s [%s, %s]|r", num, tostring(s.title), tostring(s.zoneName or ""), f1(s.x), f1(s.y))
@@ -772,8 +1022,9 @@ function UI.Render(res, keepStepOffset)
         y = y - 15 * (#shownNotes + 1)
     end
 
+    UI.UpdateRefineBar(res)
     local alts = res.alternatives or {}
-    if #alts > 0 and y > -(H - 185) then
+    if #alts > 0 and y > -(UI.H - 185 - refineBarHeight()) then
         UI.altLabel:ClearAllPoints()
         UI.altLabel:SetPoint("TOPLEFT", UI.right, "TOPLEFT", 8, y - 2)
         UI.altLabel:Show()
@@ -793,6 +1044,20 @@ function UI.Render(res, keepStepOffset)
             x = x + w + 4
         end
     end
+end
+
+--- Show/hide the refinement bar and its optional buttons for a result.
+function UI.UpdateRefineBar(res)
+    if not UI.refineBar then return end
+    if not res or not res.ok then
+        UI.refineBar:Hide()
+        if UI.refineEditRow then UI.refineEditRow:Hide() end
+        return
+    end
+    UI.refineBar:Show()
+    UI.resetOverrideBtn:SetShown(res.hasUserOverride and true or false)
+    UI.exportBtn:SetShown(next(DB().userOverrides or {}) ~= nil)
+    UI.LayoutRefineBar()
 end
 
 --------------------------------------------------------------------------------
@@ -895,6 +1160,10 @@ end
 function UI.Show(tab)
     UI.Create()
     if tab then UI.SetTab(tab) end
+    if UI.mini and UI.mini:IsShown() then
+        UI.mini:Hide()
+        DB().miniMode = false
+    end
     UI.frame:Show()
     UI.RefreshList()
     if UI.lastResult then UI.Render(UI.lastResult) end
@@ -910,8 +1179,321 @@ function UI.Toggle(focus)
     end
 end
 
+--------------------------------------------------------------------------------
+-- v1.1.0 actions: flight toggle, refinement bar, export dialog
+--------------------------------------------------------------------------------
+
+local function currentResult()
+    local r = UI.lastResult
+    if r and r.ok then return r end
+    r = WT.Engine.lastResult
+    if r and r.ok then return r end
+    return UI.lastResult
+end
+
+local function afterRefine(res)
+    if UI.frame and UI.frame:IsShown() and res and res == UI.lastResult then UI.Render(res, true) end
+    UI.UpdateMini()
+end
+
+--- [Через полётку] / [Своим ходом]
+function UI.ToggleFlight(forceBool)
+    local res = currentResult()
+    if not res or not res.hasFlightOption then return nil end
+    WT.Engine.ToggleFlightMode(res, forceBool)
+    WT.Print(res.usingFlight and L().FLIGHT_MODE_ON or L().FLIGHT_MODE_OFF)
+    afterRefine(res)
+    return res
+end
+
+--- [Вход здесь]
+function UI.DoMarkEntrance(res)
+    res = res or currentResult()
+    local ok, keyOrErr, v = WT.Engine.MarkEntranceHere(res)
+    if ok then
+        WT.Print(string.format(L().REFINE_ENTRANCE_OK_FMT, tostring(v.title), f1(v.x), f1(v.y)))
+    else
+        WT.Print(tostring(keyOrErr))
+    end
+    afterRefine(res)
+    return ok, keyOrErr
+end
+
+--- [Это здесь] (takes the npcId from the current target when the result has none)
+function UI.DoMarkExact(res)
+    res = res or currentResult()
+    local ok, keyOrErr, ex = WT.Engine.MarkExactHere(res)
+    if ok then
+        WT.Print(string.format(L().REFINE_EXACT_OK_FMT, f1(ex.x), f1(ex.y)))
+    else
+        WT.Print(tostring(keyOrErr))
+    end
+    afterRefine(res)
+    return ok, keyOrErr
+end
+
+--- [Уточнить]: toggle the inline EditBox above the refinement bar.
+function UI.ToggleRefineInput(show)
+    if not UI.refineEditRow then return false end
+    if show == nil then show = not UI.refineEditRow:IsShown() end
+    if show then
+        UI.refineEditRow:Show()
+        UI.refineEdit:SetText("")
+        UI.refineEdit:SetFocus()
+    else
+        UI.refineEditRow:Hide()
+        UI.refineEdit:ClearFocus()
+    end
+    if UI.lastResult and UI.lastResult.ok then UI.Render(UI.lastResult, true) end
+    return show
+end
+
+--- Submit the inline refinement text ("31.8 16.7 вход под корнями" / "на 2 этаже слева").
+function UI.SubmitRefine(text, res)
+    res = res or currentResult()
+    local loc = L()
+    local ok, kind, key = WT.Engine.RefineFreeText(res, text)
+    if not ok then
+        WT.Print(tostring(kind))
+        return false, kind
+    end
+    local e = (DB().userOverrides or {})[key] or {}
+    if kind == "entrance" then
+        local v = e.via and e.via[#e.via] or {}
+        WT.Print(string.format(loc.REFINE_ENTRANCE_OK_FMT, tostring(v.title or ""), f1(v.x), f1(v.y)))
+    elseif kind == "exact" then
+        local ex = e.exact or {}
+        WT.Print(string.format(loc.REFINE_EXACT_OK_FMT, f1(ex.x), f1(ex.y)))
+    else
+        WT.Print(loc.REFINE_NOTE_OK)
+    end
+    if UI.refineEditRow then
+        UI.refineEdit:SetText("")
+        UI.refineEdit:ClearFocus()
+        UI.refineEditRow:Hide()
+    end
+    afterRefine(res)
+    return true, kind, key
+end
+
+--- [Сброс]
+function UI.DoResetOverride(res)
+    res = res or currentResult()
+    local had = WT.Engine.ResetUserOverride(res)
+    WT.Print(had and L().REFINE_RESET_OK or L().REFINE_RESET_NONE)
+    afterRefine(res)
+    return had
+end
+
+--- [Экспорт] / `/kuda export`: pre-highlighted text ready for Ctrl+C.
+function UI.ShowExportDialog()
+    local loc = L()
+    local text, n = WT.Engine.ExportUserOverrides()
+    if n == 0 then
+        WT.Print(loc.EXPORT_EMPTY)
+        return nil, 0
+    end
+    local d = UI.exportDialog
+    if not d then
+        d = CreateFrame("Frame", "WhereToExportDialog", UIParent)
+        d:SetSize(560, 300)
+        d:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+        d:SetFrameStrata("MEDIUM")
+        if d.SetToplevel then d:SetToplevel(true) end
+        d:SetMovable(true)
+        d:EnableMouse(true)
+        d:SetClampedToScreen(true)
+        d:RegisterForDrag("LeftButton")
+        d:SetScript("OnDragStart", function(self) self:StartMoving() end)
+        d:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        Bg(d, 0.02, 0.08, 0.10, 0.97)
+        local title = Text(d, "GameFontNormal")
+        title:SetPoint("TOPLEFT", 12, -10)
+        d.title = title
+        local hint = Text(d, "GameFontHighlightSmall")
+        hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+        hint:SetWidth(530)
+        d.hint = hint
+        local close = CreateFrame("Button", nil, d, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", 2, 2)
+        close:SetScript("OnClick", function() d:Hide() end)
+        d.closeBtn = close
+        local scroll = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 12, -46)
+        scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+        local edit = CreateFrame("EditBox", nil, scroll)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetWidth(510)
+        if edit.SetFontObject and _G.ChatFontNormal then edit:SetFontObject(_G.ChatFontNormal) end
+        edit:SetScript("OnEscapePressed", function(self)
+            self:ClearFocus()
+            d:Hide()
+        end)
+        scroll:SetScrollChild(edit)
+        d.edit = edit
+        d:Hide()
+        UI.exportDialog = d
+    end
+    d.title:SetText(WT.ICON .. " |cFF00FFAA" .. loc.EXPORT_TITLE .. "|r")
+    d.hint:SetText(loc.EXPORT_HINT)
+    d.edit:SetText(text)
+    d:Show()
+    d.edit:SetFocus()
+    d.edit:HighlightText()
+    UI.exportText = text
+    WT.Print(string.format(loc.EXPORT_COUNT_FMT, n))
+    return d, n
+end
+
+--------------------------------------------------------------------------------
+-- Mini-Tracker HUD (WhereToMiniFrame)
+--------------------------------------------------------------------------------
+
+function UI.RefreshMiniLabels()
+    local m = UI.mini
+    if not m then return end
+    local loc = L()
+    m.expandBtn:SetText(loc.MINI_EXPAND)
+    m.closeBtn:SetText(loc.MINI_CLOSE)
+    m.prevBtn:SetText(loc.MINI_PREV)
+    m.nextBtn:SetText(loc.MINI_NEXT)
+    m.arrowBtn:SetText(loc.MINI_ARROW)
+    m.entranceBtn:SetText(loc.MINI_ENTRANCE)
+    m.hereBtn:SetText(loc.MINI_HERE)
+end
+
+function UI.CreateMini()
+    if UI.mini then return UI.mini end
+    local loc = L()
+    local m = CreateFrame("Frame", "WhereToMiniFrame", UIParent)
+    m:SetSize(UI.MINI_W, UI.MINI_H)
+    local mp = DB().miniPos
+    if type(mp) == "table" and mp.point and mp.x and mp.y then
+        m:SetPoint(mp.point, UIParent, mp.relPoint or mp.point, mp.x, mp.y)
+    else
+        m:SetPoint("TOP", UIParent, "TOP", 0, -72)
+    end
+    m:SetFrameStrata("MEDIUM")
+    m:SetClampedToScreen(true)
+    m:SetMovable(true)
+    m:EnableMouse(true)
+    m:RegisterForDrag("LeftButton")
+    m:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    m:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        DB().miniPos = { point = point, relPoint = relPoint, x = x, y = y }
+    end)
+    Bg(m, 0.02, 0.09, 0.10, 0.92)
+    local border = m:CreateTexture(nil, "BORDER")
+    border:SetPoint("TOPLEFT", 0, 0)
+    border:SetPoint("TOPRIGHT", 0, 0)
+    border:SetHeight(2)
+    border:SetColorTexture(0.0, 0.85, 0.7, 0.9)
+
+    local title = Text(m, "GameFontNormalSmall")
+    title:SetPoint("TOPLEFT", 8, -7)
+    title:SetWidth(UI.MINI_W - 96)
+    title:SetWordWrap(false)
+    m.title = title
+
+    local closeBtn = Button(m, loc.MINI_CLOSE, 22, 18)
+    closeBtn:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4)
+    closeBtn:SetScript("OnClick", function() UI.HideMini() end)
+    m.closeBtn = closeBtn
+    local expandBtn = Button(m, loc.MINI_EXPAND, 58, 18)
+    expandBtn:SetPoint("RIGHT", closeBtn, "LEFT", -3, 0)
+    expandBtn:SetScript("OnClick", function() UI.SetMiniMode(false) end)
+    m.expandBtn = expandBtn
+
+    local stepText = Text(m, "GameFontHighlightSmall")
+    stepText:SetPoint("TOPLEFT", 8, -28)
+    stepText:SetWidth(UI.MINI_W - 16)
+    stepText:SetWordWrap(false)
+    m.stepText = stepText
+    local noteText = Text(m, "GameFontDisableSmall")
+    noteText:SetPoint("TOPLEFT", 8, -46)
+    noteText:SetWidth(UI.MINI_W - 16)
+    noteText:SetWordWrap(false)
+    m.noteText = noteText
+
+    local function stepBy(delta)
+        local TB = WT.TomTomBridge
+        local _, i, n = TB.GetActiveStep()
+        if not i then return false end
+        local j = i + delta
+        if j < 1 or j > n then return false end
+        return TB.SetSingleStep(j)
+    end
+    UI.MiniStep = stepBy
+    local defs = {
+        { "prevBtn", "MINI_PREV", 28, function() stepBy(-1) end },
+        { "arrowBtn", "MINI_ARROW", 70, function() stepBy(0) end },
+        { "nextBtn", "MINI_NEXT", 28, function() stepBy(1) end },
+        { "entranceBtn", "MINI_ENTRANCE", 66, function() UI.DoMarkEntrance() end },
+        { "hereBtn", "MINI_HERE", 66, function() UI.DoMarkExact() end },
+    }
+    local x = 6
+    for i = 1, #defs do
+        local d = defs[i]
+        local b = Button(m, loc[d[2]], d[3], 20)
+        b:SetPoint("BOTTOMLEFT", m, "BOTTOMLEFT", x, 6)
+        b:SetScript("OnClick", d[4])
+        m[d[1]] = b
+        x = x + d[3] + 4
+    end
+    m:Hide()
+    UI.mini = m
+    return m
+end
+
+--- Refresh the Mini-Tracker lines from the active TomTom route step.
+function UI.UpdateMini()
+    local m = UI.mini
+    if not m then return end
+    local loc = L()
+    local TB = WT.TomTomBridge
+    local s, i, n = TB.GetActiveStep()
+    local r = TB.currentRoute
+    m.title:SetText(WT.ICON .. " |cFF00FFAA" .. tostring((r and r.title) or "WhereTo") .. "|r")
+    if s then
+        m.stepText:SetText(string.format(loc.MINI_STEP_FMT, i, n, tostring(s.title), f1(s.x), f1(s.y)))
+        local extra = tostring(s.zoneName or "")
+        if s.note and s.note ~= "" then extra = extra .. " — " .. tostring(s.note) end
+        m.noteText:SetText(extra)
+    else
+        m.stepText:SetText(loc.MINI_NO_ROUTE)
+        m.noteText:SetText("")
+    end
+end
+
+--- [Мини] (true) / [Окно] (false).
+function UI.SetMiniMode(on)
+    if on then
+        UI.CreateMini()
+        DB().miniMode = true
+        if UI.frame and UI.frame:IsShown() then UI.frame:Hide() end
+        UI.RefreshMiniLabels()
+        UI.mini:Show()
+        UI.UpdateMini()
+        return true
+    end
+    DB().miniMode = false
+    if UI.mini then UI.mini:Hide() end
+    UI.Show()
+    return false
+end
+
+--- [×] on the Mini-Tracker.
+function UI.HideMini()
+    DB().miniMode = false
+    if UI.mini then UI.mini:Hide() end
+end
+
 WT.TomTomBridge.AddListener(function()
     if UI.frame and UI.frame:IsShown() and UI.lastResult and UI.lastResult.ok then UI.Render(UI.lastResult) end
+    UI.UpdateMini()
 end)
 
 --------------------------------------------------------------------------------
@@ -923,7 +1505,8 @@ function UI.CreateFloatingButton()
     local db = DB()
     local loc = L()
     local btn = CreateFrame("Button", "WhereToFloatingButton", UIParent)
-    btn:SetSize(156, 28)
+    btn:SetSize(UI.FLOAT_W, UI.FLOAT_H) -- compact 68x20 pill (old 156x28: 3.2x larger area)
+    btn:SetScale(UI.ValidScale(db.buttonScale))
     local pos = db.buttonPos
     if type(pos) == "table" and pos.point and pos.x and pos.y then
         btn:SetPoint(pos.point, UIParent, pos.relPoint or pos.point, pos.x, pos.y)
@@ -940,7 +1523,7 @@ function UI.CreateFloatingButton()
     inner:SetPoint("TOPLEFT", 2, -2)
     inner:SetPoint("BOTTOMRIGHT", -2, 2)
     inner:SetColorTexture(0.03, 0.12, 0.14, 0.95)
-    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local label = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetPoint("CENTER")
     label:SetText(WT.ICON .. " " .. loc.FLOAT_LABEL)
     UI.floatLabel = label
@@ -995,6 +1578,28 @@ function UI.CreateFloatingButton()
     if db.hideButton then btn:Hide() end
     UI.floatBtn = btn
     return btn
+end
+
+UI.BUTTON_SCALES = { [75] = 0.75, [100] = 1.0, [125] = 1.25 }
+
+function UI.ValidScale(v)
+    v = tonumber(v)
+    if v == 0.75 or v == 1.25 then return v end
+    return 1.0
+end
+
+--- `/kuda scale 75|100|125`
+function UI.SetButtonScale(pct)
+    local sc = UI.BUTTON_SCALES[tonumber(pct) or -1]
+    if not sc then
+        WT.Print(L().SCALE_USAGE)
+        return false
+    end
+    DB().buttonScale = sc
+    local btn = UI.CreateFloatingButton()
+    btn:SetScale(sc)
+    WT.Print(string.format(L().SCALE_SET_FMT, tonumber(pct)))
+    return true
 end
 
 function WT.ToggleFloatingButton(forceShow)
@@ -1063,6 +1668,26 @@ function WT.Slash(msg)
         WT.Print(loc.HELP_LINE1)
         WT.Print(loc.HELP_LINE2)
         WT.Print(loc.HELP_LINE3)
+        WT.Print(loc.HELP_LINE4)
+    elseif low == "mini" or low == "мини" then
+        return UI.SetMiniMode(not (UI.mini and UI.mini:IsShown()))
+    elseif low == "export" or low == "экспорт" then
+        return UI.ShowExportDialog()
+    elseif low == "import" or low == "импорт" then
+        WT.Print(loc.IMPORT_USAGE)
+    elseif string.match(low, "^import%s") or string.match(low, "^импорт%s") then
+        local prefix = string.match(low, "^(import%s+)") or string.match(low, "^(импорт%s+)")
+        local n, bad = WT.Engine.ImportUserOverrides(string.sub(trimmed, #prefix + 1))
+        WT.Print(string.format(loc.IMPORT_OK_FMT, n, bad))
+        local res = UI.lastResult
+        local cur = WT.TomTomBridge.currentRoute
+        if n > 0 and res and res.ok and cur and cur.steps == res.steps then
+            WT.Engine.RecomputeResult(res)
+            afterRefine(res)
+        end
+        return n
+    elseif low == "scale" or low == "масштаб" or string.match(low, "^scale%s") or string.match(low, "^масштаб%s") then
+        return UI.SetButtonScale(string.match(low, "(%d+)"))
     else
         local res = WT.Engine.Query(trimmed)
         printResult(res)
@@ -1123,6 +1748,7 @@ loader:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         local db = DB()
         UI.CreateFloatingButton()
+        if db.miniMode then UI.SetMiniMode(true) end
         if C_Timer and C_Timer.After then
             C_Timer.After(0.5, function() WT.ServiceFinder.StartWarmer() end)
             C_Timer.After(1.5, function()

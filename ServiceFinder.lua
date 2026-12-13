@@ -1,4 +1,4 @@
--- ServiceFinder.lua — WhereTo v1.0.0
+-- ServiceFinder.lua — WhereTo v1.1.0
 -- Живой поиск ближайших сервисов (починка, полётка, таверна, банк, аукцион, тренеры,
 -- конюшни, почта), NPC по имени и целей активных квестов через QuestieDB
 -- (_G.NpcDB/_G.ObjectDB/_G.QuestDB/_G.ItemDB/_G.LibQuestieDB) + QuestieLoader ZoneDB + C_QuestLog.
@@ -111,12 +111,42 @@ local function cleanDisplay(s)
     return (s:gsub("\194\160", " "):gsub("\226\128\175", " "))
 end
 
+--- NPC spawn points. Layer 3 (WhereToDB.userOverrides["npc:<id>"].exact) replaces QuestieDB spawns so
+--- distance ranking uses the user-corrected point; OverridesDB fills NPCs QuestieDB has no spawns for.
 function SF.NpcPoints(id, out, extra)
     if not SF.HasDB() then return out or {} end
+    out = out or {}
     local name = cleanDisplay(safe(_G.NpcDB.name, id))
     local e = { npcId = id, kind = "npc" }
     if extra then for k, v in pairs(extra) do e[k] = v end end
-    return SF.SpawnsToPoints(safe(_G.NpcDB.spawns, id), out, name, e)
+    local OD = WT.OverridesDB
+    local uo = OD and OD.UserOverrides and OD.UserOverrides()
+    local ov = uo and uo["npc:" .. tostring(id)]
+    local ex = type(ov) == "table" and ov.exact
+    local exact = type(ex) == "table" and tonumber(ex.mapID) and tonumber(ex.x) and tonumber(ex.y)
+    local before = #out
+    SF.SpawnsToPoints(safe(_G.NpcDB.spawns, id), out, name, e)
+    if exact then
+        -- keep the database spot as the target identity (dbMapID/dbX/dbY) so Reset restores it
+        local db1 = out[before + 1]
+        for i = #out, before + 1, -1 do out[i] = nil end
+        local p = { mapID = tonumber(ex.mapID), x = tonumber(ex.x), y = tonumber(ex.y), label = name, userExact = true }
+        if not db1 and OD and OD.GetNpc then db1 = OD.GetNpc(id) end
+        if db1 and db1.mapID and db1.x and db1.y then p.dbMapID, p.dbX, p.dbY = db1.mapID, db1.x, db1.y end
+        for k, v in pairs(e) do p[k] = v end
+        out[#out + 1] = p
+        return out
+    end
+    if #out == before and OD and OD.GetNpc then
+        local nv = OD.GetNpc(id)
+        if nv and nv.mapID and type(nv.x) == "number" and type(nv.y) == "number" then
+            local label = name or ((WT.isRU ~= false) and (nv.name_ru or nv.name_en) or (nv.name_en or nv.name_ru))
+            local p = { mapID = nv.mapID, x = nv.x, y = nv.y, label = label, fromOverridesDB = true }
+            for k, v in pairs(e) do p[k] = v end
+            out[#out + 1] = p
+        end
+    end
+    return out
 end
 
 function SF.ObjectPoints(id, out, extra)

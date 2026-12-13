@@ -1,4 +1,4 @@
--- TomTomBridge.lua — WhereTo v1.0.0
+-- TomTomBridge.lua — WhereTo v1.1.0
 -- Чистое управление точками TomTom и стрелкой CrazyArrow:
 --  * удаляет только свои старые точки перед новым маршрутом;
 --  * многошаговый маршрут с автопереключением при смене зоны и при прибытии в точку;
@@ -51,7 +51,10 @@ end
 local function fmt1(v) return string.format("%.1f", tonumber(v) or 0) end
 TB.fmt1 = fmt1
 
-local WAIT_KINDS = { ship = true, zeppelin = true, tram = true, portal = true, ferry = true, skycutter = true, elevator = true }
+-- "flight": the arrow stays locked on the departure flight master while talking to him / flying (UnitOnTaxi)
+-- and jumps to the arrival zone step on landing (OnZoneChanged).
+local WAIT_KINDS = { ship = true, zeppelin = true, tram = true, portal = true, ferry = true, skycutter = true, elevator = true, flight = true }
+TB.WAIT_KINDS = WAIT_KINDS
 
 --- Place one waypoint. crazy=true points the arrow at it.
 local function placeWaypoint(step, crazy, index)

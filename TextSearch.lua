@@ -1,4 +1,4 @@
--- TextSearch.lua — WhereTo v1.0.0 (Azeroth & WoW Forever GPS Navigator)
+-- TextSearch.lua — WhereTo v1.1.0 (Azeroth & WoW Forever GPS Navigator)
 -- UTF-8 кириллица/английский: нижний регистр, ё→е, исправление раскладки и
 -- смешанных опечаток, стоп-слова, стемминг падежей, алиасы/сленг, нечёткий поиск.
 -- Чистый Lua 5.1 (без goto, без \z, без table.unpack / string.rep с разделителем).

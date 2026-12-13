@@ -1,4 +1,4 @@
--- NavigatorEngine.lua — WhereTo v1.0.0
+-- NavigatorEngine.lua — WhereTo v1.1.0
 -- Единый планировщик: свободный текст / быстрые кнопки / клик по квесту / клик по месту / `/ai <запрос>`
 --   TextSearch (разбор) + ServiceFinder (QuestieDB) + TravelGraph (маршрут) + C_QuestLog
 --   → результат (карточка маршрута) → TomTomBridge (стрелка сразу).
@@ -81,7 +81,7 @@ local function resolvePosFromZoneNames()
         if type(zt) == "string" and zt ~= "" then
             local norm = TS.NormalizeFix(zt)
             if norm == "старый стальгорн" or norm == "старыи стальгорн" or norm == "old ironforge" then
-                return { mapID = 1455, x = 27.6, y = 47.8, zoneName = "Старый Стальгорн", inInstance = true, stale = true }
+                return { mapID = 1455, x = 27.6, y = 47.8, zoneName = "Старый Стальгорн", inInstance = true, stale = true, zoneExact = true }
             end
             local exact = TS.AliasExact(norm)
             local p = exact and TG.PLACES[exact]
@@ -227,17 +227,105 @@ local function stepsWord(n)
 end
 NE.StepsWord = stepsWord
 
---- Make a full route result towards a point using the travel graph.
-local function routeToPoint(ctx, point, title, note)
-    local TG = WT.TravelGraph
-    local target = { mapID = point.mapID, x = point.x, y = point.y, title = title, note = note }
-    local route = TG.Route(ctx.pos, target, { faction = ctx.faction, level = ctx.level })
-    if not route then
-        return { steps = { { mapID = point.mapID, x = TG.Round1(point.x), y = TG.Round1(point.y), title = title, note = note,
-            zoneName = TG.ZoneName(point.mapID), final = true, index = 1 } }, notes = {} }
-    end
-    return route
+local function Lget(k, fallback) return (WT.L and WT.L[k]) or fallback end
+
+local function copyList(t)
+    local o = {}
+    if type(t) == "table" then for i = 1, #t do o[i] = t[i] end end
+    return o
 end
+
+--- Route (with 3-layer micro-navigation: user overrides > OverridesDB > QuestieDB) towards a target identity.
+--- tgt = { mapID, x, y, title, note, npcId, objectId, questID, noQuestVia, placeKey, isPlace, points, via, zoneTarget, yards }
+--- Returns the route part of a result: steps, groundSteps, flightSteps, notes, yards, override flags.
+function NE.BuildRoute(ctx, tgt)
+    local TG, OD, SF = WT.TravelGraph, WT.OverridesDB, WT.ServiceFinder
+    local pos = ctx and ctx.pos
+    local rt = OD.ResolveTarget(tgt)
+    local tMap = TG.ResolveMap(rt.mapID) or rt.mapID
+    local stepNote = OD.JoinNotes(tgt.note, rt.note)
+    local zoneTarget = tgt.zoneTarget and not rt.exactApplied
+    local part = {
+        notes = {}, target = tgt, hasUserOverride = rt.hasUserOverride and true or false, overrideKey = rt.overrideKey,
+        overrideLayer = rt.layer, origMapID = tgt.mapID, origX = tgt.x, origY = tgt.y,
+    }
+    local vias = rt.vias
+    local localOnly = true
+    if vias then for i = 1, #vias do if vias[i].mapID ~= tMap then localOnly = false end end end
+    local pMap = pos and (TG.ResolveMap(pos.mapID) or pos.mapID)
+
+    if pos and pMap == tMap and not tgt.isPlace and not zoneTarget and not rt.points and localOnly
+        and type(rt.x) == "number" and type(rt.y) == "number" then
+        -- same map: [vias still ahead of the player] -> target
+        local steps = {}
+        TG.AppendVias(steps, vias, pos, tMap, rt.x, rt.y)
+        steps[#steps + 1] = { mapID = rt.mapID, x = rt.x, y = rt.y, title = tgt.title, note = stepNote,
+            zoneName = TG.ZoneName(tMap), kind = "target", final = true }
+        part.steps = TG.FinalizeSteps(steps)
+        if tgt.yards and not rt.exactApplied then
+            part.yards = tgt.yards
+        elseif type(pos.x) == "number" and type(pos.y) == "number" then
+            part.yards = SF.SameMapYards(tMap, pos.x, pos.y, rt.x, rt.y)
+        end
+    else
+        local route, err
+        if pos then
+            route, err = TG.Route(pos, {
+                mapID = rt.mapID, x = rt.x, y = rt.y, points = (not zoneTarget) and rt.points or nil, vias = vias,
+                zoneTarget = zoneTarget, title = tgt.title, note = stepNote,
+            }, { faction = ctx.faction, level = ctx.level })
+        end
+        if route then
+            part.steps, part.notes, part.flightSteps = route.steps, route.notes or {}, route.flightSteps
+        else
+            part.routeErr = err or "?"
+            part.steps = { { mapID = rt.mapID, x = TG.Round1(rt.x or 50), y = TG.Round1(rt.y or 50), title = tgt.title, note = stepNote,
+                zoneName = TG.ZoneName(rt.mapID), final = true, index = 1 } }
+        end
+    end
+
+    if part.flightSteps then
+        part.groundSteps = part.steps
+        part.hasFlightOption = true
+        part.usingFlight = (db().preferFlight == true)
+        if part.usingFlight then part.steps = part.flightSteps end
+    else
+        part.hasFlightOption, part.usingFlight = false, false
+    end
+    if rt.hasUserOverride then
+        part.notes[#part.notes + 1] = Lget("NOTE_USER_OVERRIDE", "Учтено твоё уточнение точки.")
+    end
+    return part
+end
+
+local ROUTE_FIELDS = {
+    "steps", "groundSteps", "flightSteps", "hasFlightOption", "usingFlight", "yards", "hasUserOverride",
+    "overrideKey", "overrideLayer", "origMapID", "origX", "origY", "target",
+}
+
+--- Copy a BuildRoute part into a result (route notes are tracked so a recompute replaces only them).
+local function applyRoutePart(res, part)
+    for i = 1, #ROUTE_FIELDS do
+        local k = ROUTE_FIELDS[i]
+        res[k] = part[k]
+    end
+    local old = {}
+    local routeNotes = res.routeNotes or {}
+    for i = 1, #routeNotes do old[routeNotes[i]] = (old[routeNotes[i]] or 0) + 1 end
+    local kept = {}
+    local notes = res.notes or {}
+    for i = 1, #notes do
+        local n = notes[i]
+        if old[n] and old[n] > 0 then old[n] = old[n] - 1 else kept[#kept + 1] = n end
+    end
+    for i = 1, #part.notes do kept[#kept + 1] = part.notes[i] end
+    res.notes = kept
+    res.routeNotes = copyList(part.notes)
+    local last = res.steps and res.steps[#res.steps]
+    if last then res.mapID, res.x, res.y = last.mapID, last.x, last.y end
+    return res
+end
+NE.ApplyRoutePart = applyRoutePart
 
 local function finish(res, ctx)
     local steps = res.steps or {}
@@ -292,17 +380,18 @@ function NE.RouteToPlace(key, ctx)
     ctx = ctx or NE.Context()
     local TG = WT.TravelGraph
     local p = TG.PLACES[key]
-    if not p then return { ok = false, message = "Неизвестное место." } end
-    if not ctx.pos then return { ok = false, message = "Не удалось определить твою позицию." } end
-    local route, err = TG.RouteToPlace(key, ctx.pos, { faction = ctx.faction, level = ctx.level })
-    if not route then return { ok = false, message = "Маршрут не найден: " .. tostring(err) } end
-    local res = {
-        kind = "place", placeKey = key, title = TG.PlaceTitle(p), steps = route.steps, notes = route.notes,
-    }
+    if not p then return { ok = false, message = Lget("ERR_UNKNOWN_PLACE", "Неизвестное место.") } end
+    if not ctx.pos then return { ok = false, message = Lget("ERR_NO_POS", "Не удалось определить твою позицию.") } end
+    local part = NE.BuildRoute(ctx, {
+        isPlace = true, placeKey = key, mapID = p.mapID, x = p.x, y = p.y, points = p.points, via = p.via,
+        zoneTarget = p.zoneTarget, title = TG.PlaceTitle(p), note = (WT.isRU ~= false) and p.note or nil,
+    })
+    if part.routeErr then return { ok = false, message = "Маршрут не найден: " .. tostring(part.routeErr) } end
+    local res = { kind = "place", placeKey = key, title = TG.PlaceTitle(p) }
+    applyRoutePart(res, part)
     if p.kind == "dungeon" and p.lvlMin then
         res.subtitleExtra = fmt((WT.L and WT.L.DUNGEON_LVL_FMT) or "подземелье %d–%d ур.", p.lvlMin, p.lvlMax or p.lvlMin)
     end
-    if (WT.isRU ~= false) and p.note and #route.steps > 0 then route.steps[#route.steps].note = route.steps[#route.steps].note or p.note end
     return finish(res, ctx)
 end
 
@@ -342,18 +431,12 @@ function NE.FindService(category, ctx, extra)
     end
     local best = points[1]
     local title = serviceTitle(best, category)
-    local res
-    if best.sameMap then
-        res = { steps = { { mapID = best.mapID, x = TG.Round1(best.x), y = TG.Round1(best.y), title = title,
-            note = SF.CATEGORY_LABEL[category], zoneName = TG.ZoneName(best.zoneMap or best.mapID), final = true, index = 1 } },
-            notes = {}, yards = best.yards }
-    else
-        res = routeToPoint(ctx, best, title, SF.CATEGORY_LABEL[category])
-    end
-    res.kind = "service"
-    res.category = category
-    res.title = title
-    res.npcId = best.npcId
+    local part = NE.BuildRoute(ctx, {
+        mapID = best.dbMapID or best.mapID, x = best.dbX or best.x, y = best.dbY or best.y, title = title, note = SF.CATEGORY_LABEL[category],
+        npcId = best.npcId, objectId = best.objectId, yards = best.sameMap and best.yards or nil,
+    })
+    local res = { kind = "service", category = category, title = title, npcId = best.npcId, objectId = best.objectId }
+    applyRoutePart(res, part)
     res.alternatives = {}
     for i = 2, math.min(#points, 4) do
         local p = points[i]
@@ -367,18 +450,17 @@ function NE.FindService(category, ctx, extra)
 end
 
 --- Route to an arbitrary point (alternatives, NPC search results).
-function NE.RouteToPointResult(point, title, ctx, kind)
+--- ident = { questID, noQuestVia } (quest routing context for Layer 2/3 lookups).
+function NE.RouteToPointResult(point, title, ctx, kind, ident)
     ctx = ctx or NE.Context()
-    local TG = WT.TravelGraph
-    local res
-    if point.sameMap or (ctx.pos and (TG.ResolveMap(ctx.pos.mapID) or ctx.pos.mapID) == (TG.ResolveMap(point.mapID) or point.mapID)) then
-        res = { steps = { { mapID = point.mapID, x = TG.Round1(point.x), y = TG.Round1(point.y), title = title,
-            zoneName = TG.ZoneName(point.mapID), final = true, index = 1, note = point.objLabel } }, notes = {}, yards = point.yards }
-    else
-        res = routeToPoint(ctx, point, title, point.objLabel)
-    end
-    res.kind = kind or "npc"
-    res.title = title
+    ident = ident or {}
+    local part = NE.BuildRoute(ctx, {
+        mapID = point.dbMapID or point.mapID, x = point.dbX or point.x, y = point.dbY or point.y, title = title, note = point.objLabel,
+        npcId = point.npcId, objectId = point.objectId, questID = ident.questID, noQuestVia = ident.noQuestVia,
+        yards = point.sameMap and point.yards or nil,
+    })
+    local res = { kind = kind or "npc", title = title, npcId = point.npcId, objectId = point.objectId, questID = ident.questID }
+    applyRoutePart(res, part)
     return finish(res, ctx)
 end
 
@@ -429,7 +511,7 @@ function NE.RouteToQuest(questID, forceTurnIn, ctx, focusOpt)
         if best.label and best.objLabel and best.label ~= best.objLabel then stepTitle = stepTitle .. " — " .. best.label end
     end
 
-    local res = NE.RouteToPointResult(best, stepTitle, ctx, "quest")
+    local res = NE.RouteToPointResult(best, stepTitle, ctx, "quest", { questID = questID, noQuestVia = (mode ~= "objective") })
     res.questID = questID
     res.mode = mode
     res.title = ((q and q.isComplete) and "[ГОТОВ] " or "") .. title
@@ -802,6 +884,337 @@ function NE.ImportWay(raw)
     local res = finish({ kind = "way", title = steps[#steps].title, steps = steps, notes = {} }, nil)
     NE.Apply(res)
     return res
+end
+
+--------------------------------------------------------------------------------
+-- v1.1.0: flight toggle, recompute, in-game refinement (WhereToDB.userOverrides), export/import
+--------------------------------------------------------------------------------
+
+--- Rebuild the route of a result (after the user changed an override); re-applies the arrow.
+function NE.RecomputeResult(res, ctx)
+    if type(res) ~= "table" or not res.ok or type(res.target) ~= "table" then return res end
+    ctx = ctx or NE.Context()
+    local part = NE.BuildRoute(ctx, res.target)
+    if part.routeErr and res.target.isPlace then return res end
+    applyRoutePart(res, part)
+    if #res.steps == 1 and not res.yards and ctx.pos then
+        local TG = WT.TravelGraph
+        local last = res.steps[1]
+        local pm = TG.ResolveMap(ctx.pos.mapID) or ctx.pos.mapID
+        if pm == (TG.ResolveMap(last.mapID) or last.mapID) and ctx.pos.x and ctx.pos.y then
+            res.yards = WT.ServiceFinder.SameMapYards(pm, ctx.pos.x, ctx.pos.y, last.x, last.y)
+        end
+    end
+    NE.Apply(res, ctx)
+    return res
+end
+
+--- [Через полётку] / [Своим ходом]: switch a result between its ground and flight step lists.
+--- forceBool = true (flight) | false (ground) | nil (flip). The choice is remembered in WhereToDB.preferFlight.
+function NE.ToggleFlightMode(res, forceBool)
+    if type(res) ~= "table" or not res.hasFlightOption or not res.flightSteps or not res.groundSteps then return res end
+    local want
+    if forceBool == nil then want = not (db().preferFlight == true) else want = forceBool and true or false end
+    db().preferFlight = want
+    res.usingFlight = want
+    res.steps = want and res.flightSteps or res.groundSteps
+    local last = res.steps[#res.steps]
+    if last then res.mapID, res.x, res.y = last.mapID, last.x, last.y end
+    if res.ok then NE.Apply(res) end
+    return res
+end
+
+local GUID_NPC_PATTERN = "^Creature%-0%-%d+%-%d+%-%d+%-(%d+)%-"
+
+--- Canonical Layer 3 key of a result: npc:<id> > quest:<id> > place:<key> > spot:<map>:<x>:<y>.
+--- detectTargetUnit: take the npcId from the current target's GUID when the result has none ([Это здесь]).
+function NE.TargetOverrideKey(res, detectTargetUnit)
+    if type(res) ~= "table" then return nil end
+    if detectTargetUnit and not res.npcId then
+        local exists = safeCall(UnitExists, "target")
+        if exists then
+            local guid = safeCall(UnitGUID, "target")
+            local id = type(guid) == "string" and tonumber(string.match(guid, GUID_NPC_PATTERN)) or nil
+            if id then
+                res.npcId = id
+                if type(res.target) == "table" then res.target.npcId = id end
+            end
+        end
+    end
+    if res.npcId then return "npc:" .. tostring(res.npcId) end
+    if res.questID and not (type(res.target) == "table" and res.target.noQuestVia) then return "quest:" .. tostring(res.questID) end
+    if res.placeKey then return "place:" .. tostring(res.placeKey) end
+    local m = res.origMapID or res.mapID
+    local x, y = res.origX or res.x, res.origY or res.y
+    if not m or type(x) ~= "number" or type(y) ~= "number" then return nil end
+    return WT.OverridesDB.SpotKey(m, x, y)
+end
+
+local function userOverrides()
+    local d = db()
+    if type(d.userOverrides) ~= "table" then d.userOverrides = {} end
+    return d.userOverrides
+end
+
+local function nowStamp()
+    if type(time) == "function" then
+        local ok, t = pcall(time)
+        if ok and type(t) == "number" then return t end
+    end
+    return (os and os.time and os.time()) or 0
+end
+
+local function ensureEntry(key, res)
+    local uo = userOverrides()
+    local e = uo[key]
+    if type(e) ~= "table" then
+        e = { key = key, label = res.title, mapID = res.origMapID or res.mapID }
+        if string.sub(key, 1, 5) == "spot:" then
+            e.spot = { mapID = res.origMapID or res.mapID, x = res.origX or res.x, y = res.origY or res.y }
+        end
+        uo[key] = e
+    end
+    e.updatedAt = nowStamp()
+    return e
+end
+
+--- Validated outdoor position for a refinement ({mapID, x, y} rounded to 0.1) or nil.
+local function refinePos(customPos)
+    local pos = customPos or NE.GetPlayerPos()
+    if type(pos) ~= "table" or pos.inInstance or pos.stale or not pos.mapID
+        or type(pos.x) ~= "number" or type(pos.y) ~= "number" then
+        return nil
+    end
+    local TG = WT.TravelGraph
+    return { mapID = TG.ResolveMap(pos.mapID) or pos.mapID, x = TG.Round1(pos.x), y = TG.Round1(pos.y) }
+end
+
+local function hasText(s) return type(s) == "string" and s ~= "" end
+
+--- [Вход здесь]: remember the player's spot as an entrance (via) of the current target.
+---@return boolean ok, string keyOrError, table via
+function NE.MarkEntranceHere(res, customNote, customPos)
+    if type(res) ~= "table" or not res.ok then return false, Lget("ERR_REFINE_NO_TARGET", "Нет активного маршрута.") end
+    local p = refinePos(customPos)
+    if not p then return false, Lget("ERR_REFINE_INDOOR", "Координаты недоступны.") end
+    local key = NE.TargetOverrideKey(res, false)
+    if not key then return false, Lget("ERR_REFINE_NO_TARGET", "Нет активного маршрута.") end
+    local TG = WT.TravelGraph
+    local e = ensureEntry(key, res)
+    if type(e.via) ~= "table" then e.via = {} end
+    local v = { mapID = p.mapID, x = p.x, y = p.y,
+        title = hasText(customNote) and customNote or Lget("USER_ENTRANCE_TITLE", "Вход"),
+        note = Lget("USER_ENTRANCE_NOTE", "") }
+    local replaced = false
+    for i = 1, #e.via do
+        local o = e.via[i]
+        if type(o) == "table" and o.mapID == v.mapID and type(o.x) == "number" and type(o.y) == "number"
+            and TG.Yards(v.mapID, o.x, o.y, v.x, v.y) <= 8 then
+            e.via[i] = v
+            replaced = true
+            break
+        end
+    end
+    if not replaced then e.via[#e.via + 1] = v end
+    e.noVia = nil
+    NE.RecomputeResult(res)
+    return true, key, v
+end
+
+--- [Это здесь]: the target is exactly where the player stands.
+---@return boolean ok, string keyOrError, table exact
+function NE.MarkExactHere(res, customNote, customPos, noTargetDetect)
+    if type(res) ~= "table" or not res.ok then return false, Lget("ERR_REFINE_NO_TARGET", "Нет активного маршрута.") end
+    local p = refinePos(customPos)
+    if not p then return false, Lget("ERR_REFINE_INDOOR", "Координаты недоступны.") end
+    local key = NE.TargetOverrideKey(res, not noTargetDetect)
+    if not key then return false, Lget("ERR_REFINE_NO_TARGET", "Нет активного маршрута.") end
+    local e = ensureEntry(key, res)
+    e.exact = { mapID = p.mapID, x = p.x, y = p.y }
+    if hasText(customNote) then e.note = customNote end
+    NE.RecomputeResult(res)
+    return true, key, e.exact
+end
+
+NE.ENTRANCE_KEYWORDS = {
+    "вход", "пещер", "туннел", "лестниц", "подвал", "этаж", "двер", "ворота", "пандус", "дупло", "курган", "шахт",
+    "проход", "спуск", "подъем", "entrance", "cave", "tunnel", "stairs", "basement", "cellar", "floor", "upstairs",
+    "downstairs", "door", "gate", "burrow", "mine", "ramp",
+}
+
+function NE.IsEntranceText(text)
+    local low = WT.TextSearch.Lower(tostring(text or ""))
+    for i = 1, #NE.ENTRANCE_KEYWORDS do
+        if string.find(low, NE.ENTRANCE_KEYWORDS[i], 1, true) then return true end
+    end
+    return false
+end
+
+--- [Уточнить]: free-form refinement.
+---   "31.8 16.7 вход под корнями", "31.8, 16.7", "#1457 31.8 16.7 туннель" -> entrance / exact point;
+---   "под корнями большого дерева слева" -> note on the target.
+---@return boolean ok, string kindOrError ("entrance"|"exact"|"note"), string key
+function NE.RefineFreeText(res, rawText, asKind)
+    if type(res) ~= "table" or not res.ok then return false, Lget("ERR_REFINE_NO_TARGET", "Нет активного маршрута.") end
+    local text = string.match(tostring(rawText or ""), "^%s*(.-)%s*$")
+    if text == "" then return false, Lget("ERR_REFINE_EMPTY", "Пустой текст.") end
+    local m, rest = string.match(text, "^#(%d+)[%s,;]*(.*)$")
+    if not m then rest = text end
+    local xs, ys, note = string.match(rest, "^(%d+%.?%d*)%s*[,;]?%s*(%d+%.?%d*)%s*(.-)$")
+    if not xs then
+        if m then return false, Lget("ERR_REFINE_COORDS", "Координаты: 0 < x, y <= 100.") end
+        local key = NE.TargetOverrideKey(res, false)
+        if not key then return false, Lget("ERR_REFINE_NO_TARGET", "Нет активного маршрута.") end
+        local e = ensureEntry(key, res)
+        e.note = text
+        NE.RecomputeResult(res)
+        return true, "note", key
+    end
+    local x, y = tonumber(xs), tonumber(ys)
+    if not x or not y or x <= 0 or x > 100 or y <= 0 or y > 100 then
+        return false, Lget("ERR_REFINE_COORDS", "Координаты: 0 < x, y <= 100.")
+    end
+    local kind = asKind
+    if kind ~= "entrance" and kind ~= "exact" then kind = NE.IsEntranceText(text) and "entrance" or "exact" end
+    local pos = { mapID = tonumber(m) or res.origMapID or res.mapID, x = x, y = y }
+    local noteText = hasText(note) and note or nil
+    local ok, keyOrErr
+    if kind == "entrance" then
+        ok, keyOrErr = NE.MarkEntranceHere(res, noteText, pos)
+    else
+        ok, keyOrErr = NE.MarkExactHere(res, noteText, pos, true)
+    end
+    if not ok then return false, keyOrErr end
+    return true, kind, keyOrErr
+end
+
+--- [Сброс]: forget the user's override for this target.
+function NE.ResetUserOverride(res)
+    if type(res) ~= "table" then return false end
+    local key = res.overrideKey or NE.TargetOverrideKey(res, false)
+    local uo = db().userOverrides
+    local had = type(uo) == "table" and key ~= nil and uo[key] ~= nil
+    if had then uo[key] = nil end
+    NE.RecomputeResult(res)
+    return had, key
+end
+
+NE.EXPORT_HEADER = "# WhereTo User Overrides v1.1.0"
+NE.EXPORT_PREFIX = "WHERETO1|"
+
+local function esc(s)
+    s = tostring(s or "")
+    s = string.gsub(s, "%%", "%%25")
+    s = string.gsub(s, "|", "%%7C")
+    s = string.gsub(s, ";", "%%3B")
+    s = string.gsub(s, ":", "%%3A")
+    s = string.gsub(s, "[\r\n]", " ")
+    return s
+end
+
+local function unesc(s)
+    return (string.gsub(tostring(s or ""), "%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
+local function intStr(v) return fmt("%d", math.floor((tonumber(v) or 0) + 0.5)) end
+
+--- Serialize WhereToDB.userOverrides:
+---   # WhereTo User Overrides v1.1.0
+---   WHERETO1|key|mapID|exactMap:exactX:exactY|viaMap:viaX:viaY:viaTitle;...|note
+---@return string text, number count
+function NE.ExportUserOverrides()
+    local uo = db().userOverrides
+    local keys = {}
+    if type(uo) == "table" then
+        for k, e in pairs(uo) do if type(k) == "string" and type(e) == "table" then keys[#keys + 1] = k end end
+    end
+    table.sort(keys)
+    local lines = { NE.EXPORT_HEADER }
+    for i = 1, #keys do
+        local e = uo[keys[i]]
+        local exact = ""
+        if type(e.exact) == "table" and e.exact.mapID and e.exact.x and e.exact.y then
+            exact = intStr(e.exact.mapID) .. ":" .. f1(e.exact.x) .. ":" .. f1(e.exact.y)
+        end
+        local vias = {}
+        if type(e.via) == "table" then
+            for k = 1, #e.via do
+                local v = e.via[k]
+                if type(v) == "table" and v.mapID and v.x and v.y then
+                    vias[#vias + 1] = intStr(v.mapID) .. ":" .. f1(v.x) .. ":" .. f1(v.y) .. ":" .. esc(v.title)
+                end
+            end
+        end
+        lines[#lines + 1] = NE.EXPORT_PREFIX .. keys[i] .. "|" .. (e.mapID and intStr(e.mapID) or "") .. "|" .. exact
+            .. "|" .. table.concat(vias, ";") .. "|" .. esc(e.note)
+    end
+    return table.concat(lines, "\n"), #keys
+end
+
+local function splitPipes(s)
+    local out, start = {}, 1
+    while true do
+        local i = string.find(s, "|", start, true)
+        if not i then out[#out + 1] = string.sub(s, start); break end
+        out[#out + 1] = string.sub(s, start, i - 1)
+        start = i + 1
+    end
+    return out
+end
+
+local function validKey(k)
+    return string.match(k, "^npc:%d+$") or string.match(k, "^quest:%d+$") or string.match(k, "^place:[%w_]+$")
+        or string.match(k, "^spot:%d+:%d+:%d+$")
+end
+
+--- Import lines produced by NE.ExportUserOverrides (also several records glued on one chat line).
+---@return number imported, number rejected
+function NE.ImportUserOverrides(str)
+    local text = tostring(str or "")
+    -- WoW chat escapes a typed "|" as "||": un-double only chat-escaped payloads (keeps empty fields intact)
+    if string.find(text, "WHERETO1||", 1, true) then text = string.gsub(text, "||", "|") end
+    text = string.gsub(text, "WHERETO1|", "\nWHERETO1|")
+    local uo = userOverrides()
+    local n, bad = 0, 0
+    for line in string.gmatch(text, "[^\r\n]+") do
+        line = string.match(line, "^%s*(.-)%s*$")
+        if string.sub(line, 1, #NE.EXPORT_PREFIX) == NE.EXPORT_PREFIX then
+            local fld = splitPipes(string.sub(line, #NE.EXPORT_PREFIX + 1))
+            local key = fld[1] or ""
+            local e = { key = key, mapID = tonumber(fld[2]), updatedAt = nowStamp(), imported = true }
+            local em, ex, ey = string.match(fld[3] or "", "^(%d+):([%d%.]+):([%d%.]+)$")
+            if em then e.exact = { mapID = tonumber(em), x = tonumber(ex), y = tonumber(ey) } end
+            local vias = {}
+            for part in string.gmatch(fld[4] or "", "[^;]+") do
+                local vm, vx, vy, vt = string.match(part, "^(%d+):([%d%.]+):([%d%.]+):?(.*)$")
+                if vm then
+                    vias[#vias + 1] = { mapID = tonumber(vm), x = tonumber(vx), y = tonumber(vy),
+                        title = (vt ~= "" and unesc(vt)) or Lget("USER_ENTRANCE_TITLE", "Вход") }
+                end
+            end
+            if #vias > 0 then e.via = vias end
+            local note = string.match(unesc(fld[5] or ""), "^%s*(.-)%s*$")
+            if note ~= "" then e.note = note end
+            if string.sub(key, 1, 5) == "spot:" then
+                local sm, sx, sy = string.match(key, "^spot:(%d+):(%d+):(%d+)$")
+                if sm then e.spot = { mapID = tonumber(sm), x = tonumber(sx), y = tonumber(sy) } end
+            end
+            if validKey(key) and (e.exact or e.via or e.note) then
+                uo[key] = e
+                n = n + 1
+            else
+                bad = bad + 1
+            end
+        end
+    end
+    return n, bad
+end
+
+function NE.UserOverrideCount()
+    local uo = db().userOverrides
+    local n = 0
+    if type(uo) == "table" then for _ in pairs(uo) do n = n + 1 end end
+    return n
 end
 
 return NE
