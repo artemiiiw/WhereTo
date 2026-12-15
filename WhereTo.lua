@@ -42,9 +42,9 @@ end
 local UI = {}
 WT.UI = UI
 
--- OS-style resizable window: default / min / max sizes; list & step slots follow the height.
-local DEFAULT_W, DEFAULT_H = 680, 484
-local MIN_W, MIN_H, MAX_W, MAX_H = 520, 356, 980, 760
+-- OS-style resizable window: compact default so WoW world stays visible on all sides; list & step slots follow height.
+local DEFAULT_W, DEFAULT_H = 540, 372
+local MIN_W, MIN_H, MAX_W, MAX_H = 460, 320, 980, 760
 local LIST_POOL = 22
 UI.DEFAULT_W, UI.DEFAULT_H = DEFAULT_W, DEFAULT_H
 UI.MIN_W, UI.MIN_H, UI.MAX_W, UI.MAX_H = MIN_W, MIN_H, MAX_W, MAX_H
@@ -195,15 +195,15 @@ local function clamp(v, lo, hi)
     return v
 end
 
---- Pure layout metrics for a window size (clamped to 520x356 .. 980x760).
+--- Pure layout metrics for a window size (clamped to 460x320 .. 980x760).
 function UI.ComputeLayout(w, h)
     w = clamp(math.floor((tonumber(w) or DEFAULT_W) + 0.5), MIN_W, MAX_W)
     h = clamp(math.floor((tonumber(h) or DEFAULT_H) + 0.5), MIN_H, MAX_H)
-    local left = math.max(188, math.min(280, math.floor(w * 0.33)))
+    local left = math.max(164, math.min(260, math.floor(w * 0.33)))
     return {
         w = w, h = h, left = left, right = w - left - 28,
-        listSlots = math.max(7, math.min(LIST_POOL, math.floor((h - 196) / 24))),
-        stepSlots = math.max(2, math.min(8, math.floor((h - 280) / 48))),
+        listSlots = math.max(6, math.min(LIST_POOL, math.floor((h - 196) / 24))),
+        stepSlots = math.max(2, math.min(8, math.floor((h - 266) / 46))),
     }
 end
 
@@ -306,8 +306,11 @@ function UI.Relayout(w, h, fromSizeEvent)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", 12 + (i - 1) * (chipW + 4), -88)
     end
     UI.left:SetSize(LW, H - 138)
+    local tabW = math.floor((LW - 8) / 2)
+    if UI.tabQuests then UI.tabQuests:SetSize(tabW, 22) end
+    if UI.tabPlaces then UI.tabPlaces:SetSize(tabW, 22) end
     for slot = 1, #UI.listRows do UI.listRows[slot]:SetSize(LW - 8, 22) end
-    UI.listDownBtn:SetSize(math.min(142, LW - 92), 20)
+    UI.listDownBtn:SetSize(math.max(72, math.min(142, LW - 84)), 20)
     UI.right:SetSize(RW + 10, H - 138)
     UI.cardSub:SetWidth(RW - 8)
     UI.pill:SetSize(RW - 6, 22)
@@ -340,6 +343,11 @@ function UI.Create()
     if UI.frame then return UI.frame end
     local loc = L()
     local db = DB()
+    if db.windowSizeVersion ~= 2 then
+        db.windowSize = nil
+        db.windowPos = nil
+        db.windowSizeVersion = 2
+    end
     local ws = db.windowSize
     local m = UI.ComputeLayout(type(ws) == "table" and ws.w or DEFAULT_W, type(ws) == "table" and ws.h or DEFAULT_H)
     setLayoutMetrics(m)
@@ -352,7 +360,7 @@ function UI.Create()
     if type(wp) == "table" and wp.point and wp.x and wp.y then
         f:SetPoint(wp.point, UIParent, wp.relPoint or wp.point, wp.x, wp.y)
     else
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, 50)
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
     end
     f:SetFrameStrata("MEDIUM")
     if f.SetToplevel then f:SetToplevel(true) end
@@ -469,11 +477,12 @@ function UI.Create()
     UI.left = left
     UI.listChild = left
 
-    local tq = Button(left, WT.ICON_QUEST .. " " .. loc.TAB_QUESTS, 114, 22)
+    local tabW = math.floor((LEFT_W - 8) / 2)
+    local tq = Button(left, WT.ICON_QUEST .. " " .. loc.TAB_QUESTS, tabW, 22)
     tq:SetPoint("TOPLEFT", 2, -2)
     tq:SetScript("OnClick", function() UI.SetTab("quests") end)
     UI.tabQuests = tq
-    local tp = Button(left, WT.ICON_PLACE .. " " .. loc.TAB_PLACES, 114, 22)
+    local tp = Button(left, WT.ICON_PLACE .. " " .. loc.TAB_PLACES, tabW, 22)
     tp:SetPoint("LEFT", tq, "RIGHT", 4, 0)
     tp:SetScript("OnClick", function() UI.SetTab("places") end)
     UI.tabPlaces = tp
@@ -1808,6 +1817,14 @@ function WT.Slash(msg)
     elseif low == "reset" then
         DB().buttonPos = nil
         DB().hideButton = false
+        DB().windowSize = nil
+        DB().windowPos = nil
+        DB().windowSizeVersion = 2
+        if UI.frame then
+            UI.Relayout(DEFAULT_W, DEFAULT_H)
+            UI.frame:ClearAllPoints()
+            UI.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+        end
         local b = UI.CreateFloatingButton()
         b:ClearAllPoints()
         b:SetPoint("TOP", UIParent, "TOP", 0, -40)
