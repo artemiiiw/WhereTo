@@ -229,14 +229,89 @@ function TB.ClearRoute()
     notify()
 end
 
+local function migrateForeverSavedRoute(saved, playerMapID, idx)
+    local TG = WT.TravelGraph
+    if not TG or not TG.IsForeverMapLayout or not TG.IsForeverMapLayout() then
+        return saved.steps, idx, false
+    end
+    local steps = saved.steps
+    local migrated = {}
+    local changed = false
+    local ru = (WT.isRU ~= false)
+    local pos = (WT.Engine and WT.Engine.GetPlayerPos and WT.Engine.GetPlayerPos()) or nil
+    if not pos and playerMapID then pos = { mapID = playerMapID } end
+
+    for i = 1, #steps do
+        local s = steps[i]
+        if type(s) == "table" then
+            if s.mapID == 1453 and s.toMapID == 1429 and type(s.x) == "number"
+                and math.abs(s.x - 60.5) < 1.0 and math.abs((s.y or 0) - 89.5) < 1.0 then
+                s.x = 73.8
+                s.y = 91.8
+                s.note = ru
+                    and "Пройди на юго-восток по мосту со статуями (Аллея Героев) через главные ворота в Элвиннский лес."
+                    or "Cross the Valley of Heroes statue bridge southeast through the Main Gates into Elwynn Forest."
+                changed = true
+
+                local prev = migrated[#migrated]
+                local hasArch = prev and prev.mapID == 1453 and type(prev.x) == "number"
+                    and math.abs(prev.x - 65.8) < 1.5 and math.abs((prev.y or 0) - 78.4) < 1.5
+                if not hasArch and type(TG.AppendVias) == "function" then
+                    local vias = {
+                        {
+                            mapID = 1453,
+                            x = 65.8,
+                            y = 78.4,
+                            title_ru = "Арка выхода на Аллею Героев",
+                            title_en = "Valley of Heroes Exit Archway",
+                            note_ru = "Выйди из Торгового квартала на юго-восток через арку между двумя башнями на мост Аллеи Героев.",
+                            note_en = "Exit the Trade District southeast through the archway between the two towers onto the Valley of Heroes bridge.",
+                        },
+                    }
+                    local pre = {}
+                    TG.AppendVias(pre, vias, pos, 1453, 73.8, 91.8)
+                    if #pre > 0 then
+                        local insertPos = #migrated + 1
+                        migrated[insertPos] = pre[1]
+                        if insertPos < idx then idx = idx + 1 end
+                    end
+                end
+            elseif s.mapID == 1429 and s.toMapID == 1433 and type(s.arriveX) == "number"
+                and math.abs(s.arriveX - 8.0) < 0.5 and math.abs((s.arriveY or 0) - 72.0) < 0.5 then
+                s.arriveX = 3.0
+                changed = true
+            elseif s.mapID == 1433 and type(s.x) == "number"
+                and math.abs(s.x - 27.0) < 0.5 and math.abs((s.y or 0) - 45.0) < 0.5 then
+                s.x = 21.9
+                changed = true
+            end
+            migrated[#migrated + 1] = s
+        end
+    end
+
+    if changed then
+        if type(TG.FinalizeSteps) == "function" then
+            TG.FinalizeSteps(migrated)
+        else
+            for i = 1, #migrated do migrated[i].index = i end
+        end
+    end
+    return migrated, idx, changed
+end
+
 --- Restore an unfinished route after login/reload (arrow re-placed on the saved step).
 function TB.RestoreSaved(playerMapID)
     local saved = db().activeRoute
     if type(saved) ~= "table" or type(saved.steps) ~= "table" or #saved.steps == 0 then return false end
     local idx = saved.activeIndex or 1
-    local j = stepIndexForMap(saved.steps, playerMapID, idx)
+    local steps, newIdx, changed = migrateForeverSavedRoute(saved, playerMapID, idx)
+    if changed then
+        saved.steps = steps
+        idx = newIdx
+    end
+    local j = stepIndexForMap(steps, playerMapID, idx)
     if j then idx = j end
-    TB.SetRoute(saved.steps, true, { activeIndex = idx, title = saved.title })
+    TB.SetRoute(steps, true, { activeIndex = idx, title = saved.title })
     return true
 end
 

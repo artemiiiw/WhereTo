@@ -43,10 +43,20 @@ local function safe(fn, ...)
 end
 SF.safe = safe
 
+local cachedRawFlags, cachedMergedFlags
+
 function SF.Flags()
     local L = _G.LibQuestieDB
     local f = L and L.Enum and L.Enum.npcFlags
-    if type(f) == "table" and f.REPAIR then return f end
+    if type(f) == "table" and f.REPAIR then
+        if f ~= cachedRawFlags or not cachedMergedFlags then
+            local merged = {}
+            for k, v in pairs(DEFAULT_FLAGS) do merged[k] = v end
+            for k, v in pairs(f) do merged[k] = v end
+            cachedRawFlags, cachedMergedFlags = f, merged
+        end
+        return cachedMergedFlags
+    end
     return DEFAULT_FLAGS
 end
 
@@ -169,7 +179,7 @@ end
 SF.index = emptyIndex()
 local warm = { npcIds = nil, npcPos = 1, objIds = nil, objPos = 1, ticker = nil }
 
-local SERVICE_MASK_KEYS = { "REPAIR", "FLIGHT_MASTER", "INNKEEPER", "BANKER", "AUCTIONEER", "STABLEMASTER", "TRAINER", "SPIRIT_HEALER" }
+local SERVICE_MASK_KEYS = { "REPAIR", "FLIGHT_MASTER", "INNKEEPER", "BANKER", "AUCTIONEER", "STABLEMASTER", "BATTLEMASTER", "TRAINER", "SPIRIT_HEALER" }
 
 local function serviceMask()
     local F = SF.Flags()
@@ -387,7 +397,7 @@ end
 SF.CATEGORY_KEYS = {
     repair = "CAT_REPAIR", flight = "CAT_FLIGHT", inn = "CAT_INN", bank = "CAT_BANK", auction = "CAT_AUCTION",
     stable = "CAT_STABLE", class_trainer = "CAT_CLASS_TRAINER", weapon_trainer = "CAT_WEAPON_TRAINER",
-    prof_trainer = "CAT_PROF_TRAINER", mailbox = "CAT_MAILBOX", transport = "CAT_TRANSPORT",
+    prof_trainer = "CAT_PROF_TRAINER", mailbox = "CAT_MAILBOX", battlemaster = "CAT_BATTLEMASTER", transport = "CAT_TRANSPORT",
 }
 SF.CATEGORY_LABEL = setmetatable({}, {
     __index = function(_, k)
@@ -415,6 +425,7 @@ function SF.ServiceCandidates(category, faction, extra)
             elseif category == "bank" then ok = band(f, F.BANKER) ~= 0
             elseif category == "auction" then ok = band(f, F.AUCTIONEER) ~= 0
             elseif category == "stable" then ok = band(f, F.STABLEMASTER) ~= 0
+            elseif category == "battlemaster" then ok = band(f, F.BATTLEMASTER) ~= 0
             elseif category == "class_trainer" then
                 ok = band(f, F.TRAINER) ~= 0 and extra.class ~= nil and matchesClass(e.s, extra.class)
                     and not isWeapon(e.s)

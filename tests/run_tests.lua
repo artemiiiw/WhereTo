@@ -1368,7 +1368,7 @@ test("v1.1.0: OverridesDB loads after TravelGraph with intact NPCS / QUESTS / EN
     local n, q = 0, 0
     for _ in pairs(OD.NPCS) do n = n + 1 end
     for _ in pairs(OD.QUESTS) do q = q + 1 end
-    eq(n, 148, "OD.NPCS entries"); eq(q, 193, "OD.QUESTS entries"); eq(#OD.ENTRANCE_ZONES, 109, "ENTRANCE_ZONES")
+    eq(n, 148, "OD.NPCS entries"); eq(q, 193, "OD.QUESTS entries"); eq(#OD.ENTRANCE_ZONES, 110, "ENTRANCE_ZONES")
     near(OD.NPCS[4163].x, 36.99, 0.001); near(OD.NPCS[461].classic.x, 25.3, 0.001)
     for _, fn in ipairs({ "IsForeverStormwind", "ResetCache", "GetNpc", "GetQuest", "FindEntranceZone", "ResolveTarget" }) do
         eq(type(OD[fn]), "function", "OD." .. fn)
@@ -1976,13 +1976,13 @@ test("v1.1.0: Midnight 16001 zero-taint static scan + strict Lua 5.1 (no \\xNN, 
     eq(type(SlashCmdList.WHERETO), "function"); eq(type(SlashCmdList.WHERETOWAY), "function")
 end)
 
-test("v1.1.1+: version 1.1.2 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance + selector highlights", function()
-    eq(AG.VERSION, "1.1.2")
+test("v1.1.1+: version 1.1.3 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance + selector highlights", function()
+    eq(AG.VERSION, "1.1.3")
     for _, t in ipairs({ "WhereTo.toc", "WhereTo_Forever.toc", "WhereTo_Camelot.toc", "WhereTo_Vanilla.toc" }) do
-        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.2")
+        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.3")
     end
     local bb = readFile(ROOT .. "/build_bundle.py")
-    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.2.zip")
+    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.3.zip")
 
     -- Tab & chip active state highlights + persistent candidate pool across alternative clicks
     local UI = AG.UI
@@ -2034,6 +2034,354 @@ test("v1.1.1+: version 1.1.2 everywhere + WoW FRIZQT font-glyph guard + Erion Sh
     removeTrainers()
     wipeUser()
     _G.WhereToDB.preferFlight = nil
+end)
+
+--------------------------------------------------------------------------------
+-- v1.1.3: smart /kudaway (bare mapID, zone name, current map), strict validation,
+-- direct coordinates in /kuda, flight-point outposts as places
+--------------------------------------------------------------------------------
+
+local function wayStep(res, i)
+    local s = res.steps[i]
+    return s.mapID, s.x, s.y, s.title
+end
+
+test("v1.1.3: /kudaway bare mapID '1447 11.9 77.6 Застава Талрендис' from Ashenvale; 1437 stays Wetlands (never remapped)", function()
+    setPos(1440, 34.6, 48.0, "Alliance")
+    resetTomTom()
+    local r = E.ImportWay("1447 11.9 77.6 Застава Талрендис")
+    ok(r.ok, r.message)
+    eq(#r.steps, 1)
+    local m, x, y, t = wayStep(r, 1)
+    eq(m, 1447); eq(x, 11.9); eq(y, 77.6); eq(t, "Застава Талрендис")
+    eq(lastAdd().m, 1447); near(lastAdd().x, 0.119, 0.0005); near(lastAdd().y, 0.776, 0.0005)
+    eq(TomTom.arrow, lastAdd().uid)
+
+    local w = E.ImportWay("1437 9.5 59.7", { noArrow = true })
+    ok(w.ok, w.message)
+    eq(w.steps[1].mapID, 1437, "uiMapId 1437 (Wetlands) is NOT remapped via AREA_TO_UIMAP")
+    eq(w.steps[1].x, 9.5); eq(w.steps[1].y, 59.7)
+
+    -- '#' form, commas, and 'x y' on the current map still work
+    local h = E.ImportWay("#1447 11.9, 77.6 Застава Талрендис", { noArrow = true })
+    ok(h.ok); eq(h.steps[1].mapID, 1447); eq(h.steps[1].y, 77.6); eq(h.steps[1].title, "Застава Талрендис")
+    local c = E.ImportWay("44.6 58.9 Тут", { noArrow = true })
+    ok(c.ok); eq(c.steps[1].mapID, 1440); eq(c.steps[1].x, 44.6); eq(c.steps[1].title, "Тут")
+    -- empty input
+    eq(E.ImportWay(" ; ;  ").ok, false)
+    eq(E.ImportWay("").message, AG.L.ERR_WAY_FORMAT)
+end)
+
+test("v1.1.3: /kudaway zone-name prefix (RU/EN), multi-step across the Ashenvale -> Azshara border", function()
+    setPos(1440, 34.6, 48.0, "Alliance")
+    local cases = {
+        { "Азшара 11.9 77.6 Застава Талрендис", 1447, 11.9, 77.6, "Застава Талрендис" },
+        { "Azshara 11.9, 77.6 Talrendis Point", 1447, 11.9, 77.6, "Talrendis Point" },
+        { "The Barrens 63.1 37.2 Ratchet", 1413, 63.1, 37.2, "Ratchet" },
+        { "Ясеневый лес 93.0, 40.0 Мост", 1440, 93.0, 40.0, "Мост" },
+        { "Оргриммар 45.1 63.9", 1454, 45.1, 63.9, "Точка 1" },
+    }
+    for _, cs in ipairs(cases) do
+        local r = E.ImportWay(cs[1], { noArrow = true })
+        ok(r.ok, cs[1] .. ": " .. tostring(r.message))
+        local m, x, y, t = wayStep(r, 1)
+        eq(m, cs[2], cs[1]); eq(x, cs[3], cs[1]); eq(y, cs[4], cs[1]); eq(t, cs[5], cs[1])
+    end
+    resetTomTom()
+    local r = E.ImportWay("Ясеневый лес 93.0 40.0 Мост; Азшара 11.9 77.6 Застава Талрендис")
+    ok(r.ok, r.message)
+    eq(#r.steps, 2)
+    eq(r.steps[1].mapID, 1440); eq(r.steps[1].x, 93.0); eq(r.steps[1].y, 40.0); eq(r.steps[1].title, "Мост")
+    eq(r.steps[2].mapID, 1447); eq(r.steps[2].x, 11.9); eq(r.steps[2].y, 77.6); eq(r.steps[2].title, "Застава Талрендис")
+    eq(r.title, "Застава Талрендис")
+    eq(#AG.TomTomBridge.currentRoute.steps, 2)
+    eq(lastAdd().m, 1440, "arrow on step 1 (we are in Ashenvale)")
+    -- mixed formats in one command
+    local mix = E.ImportWay("#1440 50 50 A; 1447 11.9 77.6 B; Azshara 20 30 C; 10 20 D", { noArrow = true })
+    ok(mix.ok, mix.message); eq(#mix.steps, 4)
+    eq(mix.steps[3].mapID, 1447); eq(mix.steps[4].mapID, 1440); eq(mix.steps[4].title, "D")
+end)
+
+test("v1.1.3: /kudaway rejects bad syntax / out-of-range / unknown zone and keeps active TomTom waypoints", function()
+    setPos(1440, 34.6, 48.0, "Alliance")
+    resetTomTom()
+    ok(E.ImportWay("#1438 44.6 58.9 Вход; #1438 45.6 57.4 Сундук").ok)
+    local route = AG.TomTomBridge.currentRoute
+    local adds, removes, active = #TomTom.adds, #TomTom.removes, activeCount()
+    local arrow = TomTom.arrow
+    local bad = {
+        "1447 11.9", "0 50", "50 105", "50 150", "НесуществующаяЗона 10 20", "UnknownZoneXYZ 10 20",
+        "#1447 0 50", "#1447 11.9", "Азшара 11.9", "abc", "1447 11.9 77.6 OK; 0 50 Bad",
+        "Азшара 11.9 77.6 OK; НесуществующаяЗона 10 20", "-5 10", "11.9.1 50", "#1447 101 50",
+    }
+    for _, b in ipairs(bad) do
+        local r = E.ImportWay(b)
+        eq(r.ok, false, "must reject: " .. b)
+        ok(type(r.message) == "string" and r.message ~= "", "message for " .. b)
+        SlashCmdList.WHERETOWAY(b)
+    end
+    eq(#TomTom.adds, adds, "no AddWaypoint on rejection"); eq(#TomTom.removes, removes, "no RemoveWaypoint on rejection")
+    eq(activeCount(), active); eq(TomTom.arrow, arrow)
+    ok(AG.TomTomBridge.currentRoute == route, "active route untouched")
+    contains(E.ImportWay("50 105").message, "50 105")
+    contains(E.ImportWay("НесуществующаяЗона 10 20").message, "НесуществующаяЗона")
+    -- no position -> ERR_NO_POS for current-map segments only
+    local savedGP = E.GetPlayerPos
+    E.GetPlayerPos = function() return nil end
+    local np = E.ImportWay("44.6 58.9 X", { ctx = { pos = nil } })
+    local np2 = E.ImportWay("#1447 11.9 77.6 X", { ctx = { pos = nil }, noArrow = true })
+    E.GetPlayerPos = savedGP
+    eq(np.ok, false); eq(np.message, AG.L.ERR_NO_POS)
+    ok(np2.ok, "explicit mapID needs no position")
+    eq(#TomTom.adds, adds, "still no AddWaypoint")
+end)
+
+test("v1.1.3: direct coordinates in /kuda: '1447 11.9 77.6 ...' and '#1447 ...' (noArrow honoured)", function()
+    setPos(1440, 34.6, 48.0, "Alliance")
+    for _, q in ipairs({ "1447 11.9 77.6 Застава Талрендис", "#1447 11.9 77.6 Застава Талрендис", "  1447 11.9, 77.6 Застава Талрендис " }) do
+        resetTomTom()
+        local r = E.Query(q)
+        ok(r.ok, q .. ": " .. tostring(r.message))
+        eq(r.kind, "way"); eq(r.query, q); ok(type(r.ms) == "number", "timing")
+        eq(r.mapID, 1447); eq(r.x, 11.9); eq(r.y, 77.6); eq(r.title, "Застава Талрендис")
+        eq(lastAdd().m, 1447)
+        resetTomTom()
+        local n = E.Query(q, { noArrow = true })
+        ok(n.ok); eq(n.mapID, 1447); eq(#TomTom.adds, 0, "noArrow: no waypoint")
+    end
+    -- invalid coordinates fall back to normal text search (no crash, no way result)
+    local f = E.Query("1447 11.9", { noArrow = true })
+    ok(f.kind ~= "way")
+end)
+
+test("v1.1.3: every TG.FLIGHT_HUBS hub is a place; «Застава Талрендис» from Astranaar -> border [93.0,40.0] -> [11.9,77.6]", function()
+    local TG = AG.TravelGraph
+    local TS = AG.TextSearch
+    local n = 0
+    for mapID, hubs in pairs(TG.FLIGHT_HUBS) do
+        for fac, h in pairs(hubs) do
+            n = n + 1
+            local found = false
+            for _, p in pairs(TG.PLACES) do
+                if (p.ru == h[3] or p.en == h.name_en or (p.zoneTarget and p.mapID == mapID))
+                    and (p.mapID == mapID or p.mapID == TG.ResolveMap(mapID)) then
+                    found = true; break
+                end
+            end
+            if not found then
+                local mm = TG.MatchPlaces(TS.Tokens(TS.NormalizeFix(h.name_en)), 3)
+                for i = 1, #mm do if mm[i].place.mapID == mapID then found = true end end
+            end
+            ok(found, string.format("flight hub %s (%s, %d) has no place", h.name_en, fac, mapID))
+        end
+    end
+    ok(n >= 60, "hub count " .. n)
+    for _, key in ipairs({ "talrendis", "valormok", "talonbranch", "bloodvenom", "stonetalonpeak", "thalanaar", "zoramgar", "morgansvigil", "flamecrest", "revantusk" }) do
+        ok(TG.PLACES[key], "place " .. key)
+        ok(TS.ALIASES[key] and #TS.ALIASES[key] >= 2, "aliases " .. key)
+        eq(TG.PLACES[key].kind, "hub")
+    end
+    eq(TG.PLACES.zoramgar.en, "Zoram'gar Outpost")
+    local aliasChecks = { { "талрендис", "talrendis" }, { "валормок", "valormok" }, { "зорамгар", "zoramgar" },
+        { "таланаар", "thalanaar" }, { "Форт Зорам'гар", "zoramgar" }, { "Дозор Моргана", "morgansvigil" },
+        { "Revantusk Village", "revantusk" }, { "Bloodvenom Post", "bloodvenom" }, { "Stonetalon Peak", "stonetalonpeak" },
+        { "Пламенеющий Стяг", "flamecrest" }, { "Talonbranch Glade", "talonbranch" } }
+    for _, a in ipairs(aliasChecks) do
+        local mm = TG.MatchPlaces(TS.Tokens(TS.NormalizeFix(a[1])), 1)
+        ok(mm[1] and mm[1].place == TG.PLACES[a[2]], a[1] .. " -> " .. a[2] .. " got " .. tostring(mm[1] and mm[1].key))
+    end
+
+    local savedLevel, savedPref = S.level, _G.WhereToDB.preferFlight
+    S.level = 19
+    _G.WhereToDB.preferFlight = false
+    for _, q in ipairs({ "Застава Талрендис", "Талрендис", "Talrendis Point" }) do
+        setPos(1440, 34.6, 48.0, "Alliance")
+        resetTomTom()
+        local r = E.Query(q)
+        ok(r.ok, q .. ": " .. tostring(r.message))
+        eq(r.placeKey, "talrendis", q)
+        eq(#r.steps, 2, q .. " 2 steps")
+        eq(r.steps[1].mapID, 1440); near(r.steps[1].x, 93.0); near(r.steps[1].y, 40.0)
+        eq(r.steps[2].mapID, 1447); near(r.steps[2].x, 11.9); near(r.steps[2].y, 77.6)
+        eq(lastAdd().m, 1440, "arrow on the border step")
+    end
+    S.level = savedLevel
+    _G.WhereToDB.preferFlight = savedPref
+end)
+
+test("v1.1.3+: Stormwind Forever main gates [73.8,91.8], archway pre-via [65.8,78.4], Redridge -5.09 X shift, and RestoreSaved migration", function()
+    resetTomTom()
+    -- 1. Trade District (65.1, 75.4) -> Lakeshire (Приозерье): guides through Valley of Heroes archway first, then Forever gates, then Redridge shifted coords
+    setPos(1453, 65.1, 75.4, "Alliance")
+    local savedPref = _G.WhereToDB.preferFlight
+    _G.WhereToDB.preferFlight = false
+    local res = E.Query("Приозерье")
+    ok(res.ok, res.message)
+    eq(res.placeKey, "lakeshire")
+    eq(stepMaps(res), "1453,1453,1429,1433")
+    eq(res.steps[1].via, true)
+    eq(res.steps[1].title, "Арка выхода на Аллею Героев")
+    near(res.steps[1].x, 65.8); near(res.steps[1].y, 78.4)
+    near(res.steps[2].x, 73.8); near(res.steps[2].y, 91.8)
+    contains(res.steps[2].title, "Главные ворота Штормграда")
+    eq(res.steps[3].mapID, 1429); near(res.steps[3].arriveX, 3.0)
+    eq(res.steps[4].mapID, 1433); near(res.steps[4].x, 21.9); near(res.steps[4].y, 45.0)
+    eq(lastAdd().m, 1453); near(lastAdd().x, 0.658, 0.0005); near(lastAdd().y, 0.784, 0.0005)
+    -- Arriving at the archway advances arrow to Stormwind Main Gates [73.8, 91.8]
+    local cb = lastAdd().opts.callbacks.distance[15]
+    ok(type(cb) == "function", "archway step has 15yd arrival callback")
+    cb("distance", lastAdd().uid, 15, 10, 20)
+    eq(AG.TomTomBridge.currentRoute.activeIndex, 2)
+    near(lastAdd().x, 0.738, 0.0005); near(lastAdd().y, 0.918, 0.0005)
+
+    -- 2. Old Town SI:7 (78.3, 71.1) -> Goldshire: also routes through the Valley of Heroes archway first
+    resetTomTom()
+    setPos(1453, 78.3, 71.1, "Alliance")
+    local oldtown = E.Query("Златоземье")
+    ok(oldtown.ok, oldtown.message)
+    eq(stepMaps(oldtown), "1453,1453,1429")
+    near(oldtown.steps[1].x, 65.8); near(oldtown.steps[1].y, 78.4)
+    near(oldtown.steps[2].x, 73.8); near(oldtown.steps[2].y, 91.8)
+
+    -- 3. Already past the archway on Valley of Heroes bridge (71.5, 88.0): pre-via skipped automatically
+    resetTomTom()
+    setPos(1453, 71.5, 88.0, "Alliance")
+    local voh = E.Query("Златоземье")
+    ok(voh.ok, voh.message)
+    eq(stepMaps(voh), "1453,1429")
+    near(voh.steps[1].x, 73.8); near(voh.steps[1].y, 91.8)
+
+    -- 4. Saved route migration on RestoreSaved: legacy (60.5, 89.5) + Redridge (8.0 / 27.0)
+    resetTomTom()
+    setPos(1453, 65.1, 75.4, "Alliance")
+    _G.WhereToDB.activeRoute = {
+        title = "Приозерье",
+        activeIndex = 1,
+        steps = {
+            { mapID = 1453, x = 60.5, y = 89.5, title = "Главные ворота Штормграда -> Элвиннский лес", zoneName = "Штормград", kind = "walk", toMapID = 1429, arriveX = 32.2, arriveY = 49.6 },
+            { mapID = 1429, x = 91.0, y = 72.0, title = "Переход: Красногорье", zoneName = "Элвиннский лес", kind = "walk", toMapID = 1433, arriveX = 8.0, arriveY = 72.0 },
+            { mapID = 1433, x = 27.0, y = 45.0, title = "Приозерье", zoneName = "Красногорье", kind = "target", final = true },
+        },
+    }
+    ok(AG.TomTomBridge.RestoreSaved(1453), "RestoreSaved migrated stale route")
+    local restored = AG.TomTomBridge.currentRoute
+    eq(#restored.steps, 4)
+    eq(restored.activeIndex, 1)
+    near(restored.steps[1].x, 65.8); near(restored.steps[1].y, 78.4)
+    near(restored.steps[2].x, 73.8); near(restored.steps[2].y, 91.8)
+    near(restored.steps[3].arriveX, 3.0)
+    near(restored.steps[4].x, 21.9)
+    near(lastAdd().x, 0.658, 0.0005); near(lastAdd().y, 0.784, 0.0005)
+    _G.WhereToDB.preferFlight = savedPref
+end)
+
+test("v1.1.3+: Forever audit fixes (Mulgore/EPL caves, Stormwind Keep & Battlemasters, SW Harbor archway, UC elevator, Maraudon/RFC/Dalaran/Dun Algaz)", function()
+    local savedPref = _G.WhereToDB.preferFlight
+    _G.WhereToDB.preferFlight = false
+
+    -- 1. Mulgore (1412) & EPL (1423) Forever shifted caves + .classic fallback preservation
+    local ez6 = OD.FindEntranceZone(1412, 34.31, 43.29)
+    ok(ez6 and ez6.id == "cave_1412_6", "Forever cave_1412_6 centered on [34.32, 43.29]")
+    local f6 = OD.Flavor(ez6)
+    near(f6.centerX, 34.32, 0.02); near(f6.centerY, 43.29, 0.02)
+    near(f6.via[1].x, 34.86, 0.02); near(f6.via[1].y, 43.65, 0.02)
+    local fq772 = OD.GetQuest(772)
+    near(fq772.via[1].x, 34.86, 0.02); near(fq772.via[1].y, 43.65, 0.02)
+
+    local ez31 = OD.FindEntranceZone(1423, 22.90, 72.96)
+    ok(ez31 and ez31.id == "cave_1423_31", "Forever cave_1423_31 covers [22.90, 72.96]")
+    local f31 = OD.Flavor(ez31)
+    near(f31.centerX, 22.99, 0.02); near(f31.centerY, 72.79, 0.02)
+    near(f31.via[1].x, 23.41, 0.02); near(f31.via[1].y, 73.88, 0.02)
+    local fq6024 = OD.GetQuest(6024)
+    near(fq6024.via[1].x, 23.41, 0.02); near(fq6024.via[1].y, 73.88, 0.02)
+
+    local saved461 = NPCS[461]
+    local savedBuild = _G.GetBuildInfo
+    NPCS[461] = { "Демизетта Клойс", "Тренер чернокнижников", F.TRAINER, "A", { [1519] = { { 25.3, 78.7 } } } }
+    _G.GetBuildInfo = function() return "1.15.8", "60000", "Dec 1 2026", 11508 end
+    AG.ServiceFinder.ResetIndex(); OD.ResetCache()
+    local ez6Classic = OD.FindEntranceZone(1412, 32.72, 36.09)
+    ok(ez6Classic and ez6Classic.id == "cave_1412_6", "Classic cave_1412_6 stays at [32.72, 36.09]")
+    near(OD.GetQuest(772).via[1].x, 33.37, 0.02)
+    near(OD.GetQuest(6024).via[1].x, 27.85, 0.02)
+    NPCS[461] = saved461
+    _G.GetBuildInfo = savedBuild
+    AG.ServiceFinder.ResetIndex(); OD.ResetCache()
+
+    -- 2. Stormwind Harbor archway conditional via (south districts use archway, Dwarven tram stays direct)
+    resetTomTom()
+    setPos(1453, 65.1, 75.4, "Alliance")
+    local harborSouth = E.Query("Аубердин")
+    ok(harborSouth.ok, harborSouth.message)
+    eq(harborSouth.steps[1].via, true)
+    near(harborSouth.steps[1].x, 44.0); near(harborSouth.steps[1].y, 44.5)
+    eq(harborSouth.steps[2].kind, "ship")
+
+    resetTomTom()
+    setPos(1453, 72.0, 27.6, "Alliance")
+    local harborTram = E.Query("Аубердин")
+    ok(harborTram.ok, harborTram.message)
+    eq(harborTram.steps[1].kind, "ship")
+
+    -- 3. Battlemaster intent + Stormwind Keep entrance zone (ez_1453_stormwind_keep)
+    NPCS[14981] = { "Эльфвин", "Военачальник Ущелья Песни Войны", 2049, "A", { [1519] = { { 80.81, 39.61 } } } }
+    AG.ServiceFinder.ResetIndex()
+    for _, q in ipairs({ "поле боя", "военачальник", "бг" }) do
+        resetTomTom()
+        setPos(1453, 65.1, 75.4, "Alliance")
+        local bm = E.Query(q)
+        ok(bm.ok, q .. ": " .. tostring(bm.message))
+        eq(bm.category, "battlemaster", q)
+        eq(bm.npcId, 14981, q)
+        eq(#bm.steps, 3, q .. " Keep bridge -> doors -> NPC")
+        near(bm.steps[1].x, 74.2); near(bm.steps[1].y, 45.7)
+        near(bm.steps[2].x, 77.3); near(bm.steps[2].y, 42.2)
+        near(bm.steps[3].x, 80.8); near(bm.steps[3].y, 39.6)
+    end
+    NPCS[14981] = nil
+    AG.ServiceFinder.ResetIndex()
+
+    -- 4. Undercity Apothecarium elevator corridor viaBA
+    resetTomTom()
+    setPos(1458, 52.0, 72.0, "Horde")
+    local uc = E.Query("Брилл")
+    ok(uc.ok, uc.message)
+    eq(stepMaps(uc), "1458,1458,1420")
+    eq(uc.steps[1].via, true)
+    near(uc.steps[1].x, 66.0); near(uc.steps[1].y, 35.0)
+    near(uc.steps[2].x, 68.0); near(uc.steps[2].y, 8.0)
+    near(uc.steps[3].x, 61.0); near(uc.steps[3].y, 52.0)
+
+    -- 5. Orgrimmar Ragefire tunnel via, Dalaran central hub, Dun Algaz Wetlands border
+    resetTomTom()
+    setPos(1454, 52.0, 78.0, "Horde")
+    local rfc = E.Query("Огненная Пропасть")
+    ok(rfc.ok, rfc.message)
+    eq(#rfc.steps, 2)
+    eq(rfc.steps[1].via, true)
+    near(rfc.steps[1].x, 38.9); near(rfc.steps[1].y, 54.6)
+    near(rfc.steps[2].x, 52.6); near(rfc.steps[2].y, 49.0)
+
+    local TG = AG.TravelGraph
+    near(TG.PLACES.dalaran.x, 14.0); near(TG.PLACES.dalaran.y, 66.0)
+    ok(TG.PLACES.maraudon.via and TG.PLACES.maraudon.via.mapID == 1443)
+    near(TG.PLACES.maraudon.via.x, 31.5); near(TG.PLACES.maraudon.via.y, 62.4)
+    resetTomTom()
+    setPos(1443, 50.0, 50.0, "Alliance")
+    local mara = E.Query("Марадон")
+    ok(mara.ok, mara.message)
+    eq(mara.steps[1].via, true)
+    near(mara.steps[1].x, 31.5); near(mara.steps[1].y, 62.4)
+    near(mara.steps[2].x, 29.1); near(mara.steps[2].y, 62.5)
+
+    resetTomTom()
+    setPos(1437, 45.0, 60.0, "Alliance")
+    local algaz = E.Query("Телсамар")
+    ok(algaz.ok, algaz.message)
+    near(algaz.steps[1].x, 52.6); near(algaz.steps[1].y, 84.5)
+
+    _G.WhereToDB.preferFlight = savedPref
 end)
 
 test("no unexpected global variables leaked", function()

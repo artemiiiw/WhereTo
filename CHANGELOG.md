@@ -1,5 +1,22 @@
 # WhereTo Changelog
 
+## v1.1.3 (2026-12-15)
+- **Battlemasters search (`/wt battlemaster`, `/wt bg`, `/kuda поле боя`, `/kuda бг`):**
+  - Added new `battlemaster` service category across `TextSearch.lua`, `ServiceFinder.lua`, and `Locale.lua` (with automatic `DEFAULT_FLAGS` fallback when `LibQuestieDB.Enum.npcFlags` omits `BATTLEMASTER`).
+  - Added **Stormwind Keep** approach route (`ez_1453_stormwind_keep`: Keep Moat Bridge `[74.2, 45.7]` -> Keep Doors `[77.3, 42.2]`) covering all Stormwind battlemasters.
+- **WoW Forever shifted-map audit fixes (Classic Era `.classic` fallbacks preserved):**
+  - **Stormwind (`1453`):** Main Gates `[73.8, 91.8]` with Valley of Heroes archway pre-step `[65.8, 78.4]`, conditional Stormwind Harbor archway `[44.0, 44.5]` when routing from southern districts (`y > 48`), plus automatic saved-route migration in `TomTomBridge.lua`.
+  - **Redridge Mountains (`1433`):** Lakeshire and zone borders aligned to Forever's `-5.09` X coordinate shift.
+  - **Mulgore (`1412`) & Eastern Plaguelands (`1423`):** updated shifted cave entrance circles and quest waypoints (`cave_1412_6/7/8`, `cave_1423_31`, quests `#772`, `#781`, `#6021`, `#6024`).
+  - **Capitals, borders & dungeons:** Undercity elevator corridor approach `[66.0, 35.0]` (`y > 28`), Dun Algaz Wetlands border `[52.6, 84.5]`, Dalaran central hub `[14.0, 66.0]`, Ragefire Chasm Cleft tunnel `[38.9, 54.6]`, and Maraudon Canyon Meeting Stone `[31.5, 62.4]`.
+- **Smart `/kudaway` (`/wtway`) & direct coordinate queries in `/kuda` (`/wt`):**
+  - Supports 4 segment formats separated by `;`: `#<mapID> <x> <y> [Title]`, bare `<mapID> <x> <y> [Title]` without `#` (integers `> 100` stay exact `uiMapId`s and are never remapped), `<ZoneOrCityName> <x> <y> [Title]` (e.g. `Азшара 11.9 77.6 Застава Талрендис` or `Azshara 11.9, 77.6 Talrendis Point`), and `<x> <y> [Title]` on the player's current map.
+  - Strict validation on every segment (`0 < x, y <= 100`, valid zone/city prefix, available player position when needed): any invalid segment rejects the whole command without altering active TomTom pins.
+  - `/kuda` and `/wt` now accept direct coordinates (`1447 11.9 77.6 ...` or `#1447 11.9 77.6 ...`) right in the search box and slash command.
+- **Added all 10 remaining flight-point outposts/hubs to searchable Places & aliases (`TravelGraph.lua`, `TextSearch.lua`):**
+  - `Talrendis Point` (`Застава Талрендис`), `Valormok` (`Валормок`), `Talonbranch Glade` (`Поляна Когтистых Ветвей`), `Bloodvenom Post` (`Застава Отравленной Крови`), `Stonetalon Peak` (`Пик Каменного Когтя`), `Thalanaar` (`Таланаар`), `Zoram'gar Outpost` (`Форт Зорам'гар`), `Morgan's Vigil` (`Дозор Моргана`), `Flame Crest` (`Пламенеющий Стяг`), and `Revantusk Village` (`Деревня Сломанного Клыка`).
+  - Added RU/EN place aliases and outpost prefix nouns (`застава`, `форт`, `дозор`, `пост`, `оплот`, `outpost`, `post`).
+
 ## v1.1.2 (2026-12-13)
 - **Replaced 2-state toggle buttons with explicit one-way selector buttons across the entire UI:**
   - **Explicit 2-button route mode selector (`[By Ground/Ship]` + `[Via Flight]` / `[Своим ходом]` + `[Через полётку]`):** Both mode buttons are now shown side-by-side below the route header whenever a flight path alternative exists. Clicking `[Своим ходом]` always enables ground/ship routing; clicking `[Через полётку]` always enables flight-master routing; the active mode button displays a green checkmark and emerald-teal highlight, and clicking an already-active mode button keeps it ON without flipping off.

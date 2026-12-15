@@ -20,6 +20,18 @@ ns.TravelGraph = TG
 
 local sqrt, floor = math.sqrt, math.floor
 
+--- Whether the client uses the WoW Forever 1.60.1 shifted map layouts
+--- (Stormwind Harbor, Redridge -5.09 X, Mulgore, Eastern Plaguelands).
+function TG.IsForeverMapLayout()
+    if WT._forceClassicMapLayout then return false end
+    if type(GetBuildInfo) == "function" then
+        local _, _, _, iface = GetBuildInfo()
+        if type(iface) == "number" and iface > 0 and iface < 16000 then return false end
+    end
+    return true
+end
+local IS_FOREVER = TG.IsForeverMapLayout()
+
 --------------------------------------------------------------------------------
 -- Zones (uiMapId)
 --   ru/en names, continent ("K" Kalimdor, "E" Eastern Kingdoms, "Z" Zephras),
@@ -327,6 +339,7 @@ local function link(t, fac, a, ax, ay, b, bx, by, opts)
         cost = cost, title = titleAB, title_en = titleAB_en,
         instruction = opts.noteAB or ("Иди к границе зоны и дальше в «" .. (zb and zb.ru or "?") .. "»."),
         instruction_en = noteAB_en,
+        via = opts.viaAB,
     })
     if opts.oneway then return end
     addEdge({
@@ -334,6 +347,7 @@ local function link(t, fac, a, ax, ay, b, bx, by, opts)
         cost = opts.costBA or cost, title = titleBA, title_en = titleBA_en,
         instruction = opts.noteBA or ("Иди к границе зоны и дальше в «" .. (za and za.ru or "?") .. "»."),
         instruction_en = noteBA_en,
+        via = opts.viaBA,
     })
 end
 TG._link = link
@@ -341,18 +355,37 @@ TG._link = link
 local W = "walk"
 
 -- ===== Eastern Kingdoms overland =====
-link(W, "Both", 1453, 60.5, 89.5, 1429, 32.2, 49.6, { titleAB = "Главные ворота Штормграда -> Элвиннский лес", titleBA = "Ворота Штормграда",
-    noteAB = "Выйди через главные ворота (мост со статуями) в Элвиннский лес.", noteBA = "Иди по дороге на северо-запад к главным воротам Штормграда." })
+link(W, "Both", 1453, IS_FOREVER and 73.8 or 70.0, IS_FOREVER and 91.8 or 87.1, 1429, 32.2, 49.6, {
+    titleAB = "Главные ворота Штормграда -> Элвиннский лес",
+    titleBA = "Ворота Штормграда",
+    titleAB_en = "Stormwind Main Gates -> Elwynn Forest",
+    titleBA_en = "Stormwind Main Gates",
+    noteAB = "Пройди на юго-восток по мосту со статуями (Аллея Героев) через главные ворота в Элвиннский лес.",
+    noteBA = "Иди по дороге на северо-запад через главные ворота и мост Аллеи Героев в Штормград.",
+    noteAB_en = "Cross the Valley of Heroes statue bridge southeast through the Main Gates into Elwynn Forest.",
+    noteBA_en = "Follow the road northwest through the Main Gates and Valley of Heroes bridge into Stormwind.",
+    viaAB = {
+        {
+            mapID = 1453,
+            x = IS_FOREVER and 65.8 or 62.2,
+            y = IS_FOREVER and 78.4 or 73.5,
+            title_ru = "Арка выхода на Аллею Героев",
+            title_en = "Valley of Heroes Exit Archway",
+            note_ru = "Выйди из Торгового квартала на юго-восток через арку между двумя башнями на мост Аллеи Героев.",
+            note_en = "Exit the Trade District southeast through the archway between the two towers onto the Valley of Heroes bridge.",
+        },
+    },
+})
 link(W, "Both", 1429, 20.6, 80.6, 1436, 62.0, 17.0, { noteAB = "Мост через реку на юго-западе Элвинна -> Западный Край.", noteBA = "Дорога на северо-восток к мосту в Элвиннский лес." }) -- ~
 link(W, "Both", 1429, 41.6, 93.6, 1431, 20.5, 6.0, { noteAB = "Мост на юг от Златоземья -> Сумеречный лес.", noteBA = "Дорога на север к мосту в Элвиннский лес." }) -- ~
-link(W, "Both", 1429, 91.0, 72.0, 1433, 8.0, 72.0, { noteAB = "Дорога на восток через Три Угла -> Красногорье.", noteBA = "Дорога на запад в Элвиннский лес." }) -- ~
+link(W, "Both", 1429, 91.0, 72.0, 1433, IS_FOREVER and 3.0 or 8.0, 72.0, { noteAB = "Дорога на восток через Три Угла -> Красногорье.", noteBA = "Дорога на запад в Элвиннский лес." }) -- ~
 link(W, "Both", 1436, 67.0, 73.0, 1431, 7.5, 64.0) -- ~
-link(W, "Both", 1433, 16.0, 72.0, 1431, 94.0, 10.0) -- ~ Three Corners
+link(W, "Both", 1433, IS_FOREVER and 10.2 or 15.3, 71.5, 1431, 94.0, 10.0) -- ~ Three Corners
 link(W, "Both", 1431, 44.5, 94.0, 1434, 37.5, 3.0, { noteAB = "Дорога на юг из Сумеречного леса -> Тернистая долина (лагерь Ребел).", noteBA = "Дорога на север в Сумеречный лес." }) -- ~
 link(W, "Both", 1431, 87.5, 40.0, 1430, 32.0, 34.0) -- ~
 link(W, "Both", 1430, 61.0, 42.0, 1435, 4.0, 62.0) -- ~
 link(W, "Both", 1435, 46.0, 72.0, 1419, 46.0, 8.0) -- ~
-link(W, "Both", 1433, 21.0, 12.0, 1428, 82.0, 72.0) -- ~
+link(W, "Both", 1433, IS_FOREVER and 15.9 or 21.0, 12.0, 1428, 82.0, 72.0) -- ~
 link(W, "Both", 1428, 29.4, 38.3, 1427, 34.8, 85.3, { titleAB = "Чёрная гора -> Тлеющее ущелье", titleBA = "Чёрная гора -> Пылающие степи",
     noteAB = "Через Чёрную гору (цепи над лавой) в Тлеющее ущелье.", noteBA = "Через Чёрную гору в Пылающие степи." })
 link(W, "Both", 1427, 77.0, 79.0, 1418, 5.0, 50.0) -- ~ Dustfire Valley path
@@ -360,7 +393,7 @@ link(W, "Both", 1418, 44.0, 10.0, 1432, 47.0, 92.0) -- ~
 link(W, "Both", 1432, 20.5, 68.0, 1426, 86.0, 51.0, { noteAB = "Туннель на запад (Северные врата) -> Дун Морог.", noteBA = "Дорога на восток через туннель Северных врат -> Лок Модан." }) -- ~
 link(W, "Both", 1426, 53.2, 35.2, 1455, 16.0, 86.0, { titleAB = "Ворота Стальгорна", titleBA = "Ворота Стальгорна -> Дун Морог",
     noteAB = "Поднимись по дороге к главным воротам Стальгорна.", noteBA = "Выйди через главные ворота на снег Дун Морога." })
-link(W, "Both", 1432, 25.0, 1.0, 1437, 52.0, 92.0, { noteAB = "Дорога на север через Дун Алгаз -> Болотина.", noteBA = "Дорога на юг через Дун Алгаз -> Лок Модан." }) -- ~
+link(W, "Both", 1432, 25.0, 1.0, 1437, 52.6, 84.5, { noteAB = "Дорога на север через Дун Алгаз -> Болотина.", noteBA = "Дорога на юг через Дун Алгаз -> Лок Модан." }) -- ~
 link(W, "Both", 1437, 51.0, 10.0, 1417, 45.0, 90.0, { noteAB = "Мост Тандола на север -> Нагорье Арати.", noteBA = "Мост Тандола на юг -> Болотина." }) -- ~
 link(W, "Both", 1417, 18.0, 40.0, 1424, 87.0, 49.0) -- ~
 link(W, "Both", 1424, 86.0, 32.0, 1425, 9.0, 61.0) -- ~
@@ -371,17 +404,21 @@ link(W, "Both", 1424, 13.8, 45.4, 1421, 66.0, 79.0, {
 link(W, "Both", 1424, 40.0, 20.0, 1416, 50.0, 88.0) -- ~
 link(W, "Both", 1416, 74.0, 33.0, 1422, 43.0, 84.0) -- ~
 link(W, "Both", 1420, 83.0, 69.0, 1422, 26.0, 56.0) -- ~ Bulwark
-link(W, "Both", 1422, 69.0, 50.0, 1423, 8.0, 60.0) -- ~
+link(W, "Both", 1422, 69.0, 50.0, 1423, IS_FOREVER and 5.6 or 8.0, IS_FOREVER and 50.2 or 60.0) -- ~
 link(W, "Both", 1421, 67.2, 4.0, 1420, 54.8, 85.0, { noteAB = "Дорога на северо-восток мимо скалы -> Тирисфальские леса.", noteBA = "Дорога на юг -> Серебряный бор." })
 link(W, "Both", 1420, 61.8, 65.0, 1458, 68.0, 8.0, { titleAB = "Руины Лордаэрона -> вход в Подгород", titleBA = "Выход из Подгорода -> Тирисфаль",
-    noteAB = "Двор крепости Лордаэрона; спуск в Подгород через тронный зал.", noteBA = "Поднимись на лифте в Руины Лордаэрона." }) -- UC side ~
+    noteAB = "Двор крепости Лордаэрона; спуск в Подгород через тронный зал.", noteBA = "Поднимись на лифте в Руины Лордаэрона.",
+    viaBA = {
+        { mapID = 1458, x = 66.0, y = 35.0, label = "Коридор к лифтам Подгорода (север Торгового квартала)", note = "Поднимитесь с Торгового квартала в коридор к лифтам на выход.",
+          when = function(s) return s and s.mapID == 1458 and type(s.y) == "number" and s.y > 28 end },
+    } }) -- UC side ~
 
 -- ===== Kalimdor overland =====
 link(W, "Both", 1454, 45.4, 93.8, 1411, 45.4, 12.2, { titleAB = "Ворота Оргриммара -> Дуротар", titleBA = "Ворота Оргриммара",
     noteAB = "Выйди через главные (южные) ворота Оргриммара в Дуротар.", noteBA = "Иди на север к главным воротам Оргриммара." })
 link(W, "Both", 1411, 34.0, 42.5, 1413, 62.0, 30.0, { noteAB = "Мост через реку Южная Ярость на запад -> Степи.", noteBA = "Мост на восток -> Дуротар." }) -- ~
-link(W, "Both", 1413, 38.5, 59.0, 1412, 66.0, 18.0) -- ~
-link(W, "Both", 1412, 38.0, 36.0, 1456, 33.0, 66.0, { cost = COST.elevator, titleAB = "Подъёмники Громового Утёса", titleBA = "Подъёмник вниз -> Мулгор",
+link(W, "Both", 1413, 38.5, 59.0, 1412, IS_FOREVER and 64.6 or 69.0, IS_FOREVER and 63.7 or 60.5) -- ~
+link(W, "Both", 1412, IS_FOREVER and 38.7 or 38.0, IS_FOREVER and 43.2 or 36.0, 1456, 33.0, 66.0, { cost = COST.elevator, titleAB = "Подъёмники Громового Утёса", titleBA = "Подъёмник вниз -> Мулгор",
     noteAB = "Поднимись на подъёмнике на Громовой Утёс.", noteBA = "Спустись на подъёмнике в Мулгор." }) -- ~
 link(W, "Both", 1413, 48.0, 6.0, 1440, 70.0, 85.0) -- ~
 link(W, "Both", 1413, 34.0, 28.0, 1442, 80.0, 90.0) -- ~
@@ -419,6 +456,16 @@ link("ship", "Alliance", 1453, 22.4, 56.1, 1439, 30.8, 41.0, {
     titleAB = "Корабль в Аубердин (Гавань Штормграда)", titleBA = "Корабль в Штормград (западный дальний пирс)",
     noteAB = "Гавань Штормграда, южный (левый) пирс [22.4, 56.1]: прямой корабль WoW Forever в Аубердин.",
     noteBA = "Аубердин, западный (дальний прямо по мосту) пирс [30.8, 41.0]: прямой корабль WoW Forever в Гавань Штормграда.",
+    viaAB = {
+        {
+            mapID = 1453, x = 44.0, y = 44.5,
+            title_ru = "Арка в Гавань Штормграда (от Соборной площади)",
+            title_en = "Stormwind Harbor Archway (Cathedral Square)",
+            note_ru = "Обойди канал мимо Соборной площади и спустись в Гавань Штормграда по пандусу (не упрись в стену Парка).",
+            note_en = "Circle around Cathedral Square and take the archway ramp down into Stormwind Harbor.",
+            when = function(s) return IS_FOREVER and s and s.mapID == 1453 and type(s.y) == "number" and s.y > 48 end,
+        },
+    },
 })
 link("ship", "Alliance", 1438, 54.9, 96.7, 1439, 33.2, 40.2, {
     titleAB = "Корабль в Аубердин (причал Рут'терана)", titleBA = "Корабль в Рут'теран (северный пирс)",
@@ -588,7 +635,12 @@ end
 
 -- Dungeons: {key, ru, en, mapID, x, y, lvlMin, lvlMax, extraPoints, via, note}
 local DUNGEONS = {
-    { "ragefire", "Огненная Пропасть", "Ragefire Chasm", 1454, 52.6, 49.0, 14, 20, nil, nil, "Вход в Расселине Теней, Оргриммар." },
+    { "ragefire", "Огненная Пропасть", "Ragefire Chasm", 1454, 52.6, 49.0, 14, 20, nil,
+        { mapID = 1454, x = 38.9, y = 54.6, title = "Вход в туннель Расселины Теней",
+          note = "Спустись по западному туннелю Расселины Теней в подземную пещеру ко входу в Огненную Пропасть.",
+          title_en = "Cleft of Shadow Tunnel Entrance",
+          note_en = "Descend the western Cleft of Shadow tunnel underground toward the Ragefire Chasm portal." },
+        "Вход в Расселине Теней, Оргриммар." },
     { "hallofthanes", "Чертоги Танов", "The Hall of Thanes", 1455, 27.6, 47.8, 13, 18, nil,
         { mapID = 1455, x = 43.6, y = 51.7, title = "Высокий Трон: проход с паутиной слева от трона",
           note = "Пройди в проход с паутиной слева в Высоком Троне и спускайся по серпантину над лавой в Старый Стальгорн.",
@@ -612,7 +664,11 @@ local DUNGEONS = {
     { "rfd", "Курганы Иглошкурых", "Razorfen Downs", 1413, 49.0, 93.9, 33, 41 },
     { "uldaman", "Ульдаман", "Uldaman", 1418, 44.6, 12.1, 36, 44, { { 1418, 65.2, 43.5 } } },
     { "zulfarrak", "Зул'Фаррак", "Zul'Farrak", 1446, 38.7, 20.1, 42, 50 },
-    { "maraudon", "Марадон", "Maraudon", 1443, 29.1, 62.5, 40, 52 },
+    { "maraudon", "Марадон", "Maraudon", 1443, 29.1, 62.5, 40, 52, nil,
+        { mapID = 1443, x = 31.5, y = 62.4, title = "Вход в каньон Марадона (Камень встреч)",
+          note = "Войди в пещерный каньон к Могиле Заетара мимо Камня встреч и иди к порталу.",
+          title_en = "Maraudon Canyon Entrance (Meeting Stone)",
+          note_en = "Enter the cavern canyon past the Meeting Stone toward the portal." } },
     { "sunkentemple", "Храм Атал'Хаккара", "The Temple of Atal'Hakkar", 1435, 69.9, 53.5, 45, 54, nil, nil, "Затонувший храм посреди болота." },
     { "brd", "Глубины Чёрной горы", "Blackrock Depths", 1427, 34.8, 85.3, 48, 60, { { 1428, 29.4, 38.3 } }, nil, "Вход внутри Чёрной горы." },
     { "brs", "Пик Чёрной горы", "Blackrock Spire", 1427, 34.8, 85.3, 55, 61, { { 1428, 29.4, 38.3 } }, nil, "Вход внутри Чёрной горы." },
@@ -647,7 +703,16 @@ addPlace({ key = "tram", ru = "Подземный поезд", en = "Deeprun Tra
     mapID = 1453, x = 72.0, y = 27.6, points = { { 1453, 72.0, 27.6 }, { 1455, 84.1, 53.1 } },
     note = "Штормград: Квартал Дворфов [72.0, 27.6] • Стальгорн: Город Механиков [84.1, 53.1]." })
 addPlace({ key = "sw_harbor", ru = "Гавань Штормграда", en = "Stormwind Harbor", kind = "transport", fac = "Alliance",
-    mapID = 1453, x = 22.4, y = 56.1, note = "Южный (левый) пирс [22.4, 56.1] — корабль в Аубердин." })
+    mapID = 1453, x = 22.4, y = 56.1,
+    via = {
+        mapID = 1453, x = 44.0, y = 44.5,
+        title_ru = "Арка в Гавань Штормграда (от Соборной площади)",
+        title_en = "Stormwind Harbor Archway (Cathedral Square)",
+        note_ru = "Обойди канал мимо Соборной площади и спустись в Гавань Штормграда по пандусу (не упрись в стену Парка).",
+        note_en = "Circle around Cathedral Square and take the archway ramp down into Stormwind Harbor.",
+        when = function(s) return IS_FOREVER and s and s.mapID == 1453 and type(s.y) == "number" and s.y > 48 end,
+    },
+    note = "Южный (левый) пирс [22.4, 56.1] — корабль в Аубердин." })
 addPlace({ key = "zeppelin_org", ru = "Башня дирижаблей Оргриммара", en = "Orgrimmar Zeppelin Tower", kind = "transport", fac = "Horde",
     mapID = 1411, x = 50.8, y = 13.8, note = "Дирижабли в Подгород и в Гром'гол." })
 addPlace({ key = "zeppelin_uc", ru = "Башни дирижаблей у Брилла", en = "Undercity Zeppelin Towers", kind = "transport", fac = "Horde",
@@ -655,7 +720,7 @@ addPlace({ key = "zeppelin_uc", ru = "Башни дирижаблей у Бри�
 addPlace({ key = "cartel_port", ru = "Порт Картеля", en = "Cartel Port", kind = "transport", fac = "Both",
     mapID = 1446, x = 67.6, y = 23.2, note = "Паром гоблинов в Порт Порохового Запала (Речные поляны)." })
 addPlace({ key = "dalaran", ru = "Город Даларан", en = "City of Dalaran", kind = "hub", fac = "Both",
-    mapID = 1416, x = 8.5, y = 59.2, note = "Здесь же скайкаттер на Остров Зефрас." })
+    mapID = 1416, x = 14.0, y = 66.0, note = "Площадь Даларана [14.0, 66.0] (военачальники на [17.0, 67.0]); скайкаттер на Остров Зефрас — [8.5, 59.2]." })
 
 -- Towns / hubs: {key, ru, en, mapID, x, y, fac}
 local HUBS = {
@@ -665,7 +730,7 @@ local HUBS = {
     { "menethil", "Гавань Менетилов", "Menethil Harbor", 1437, 10.5, 60.0, "Alliance" },
     { "southshore", "Южнобережье", "Southshore", 1424, 51.0, 52.0, "Alliance" },
     { "goldshire", "Златоземье", "Goldshire", 1429, 42.1, 65.9, "Alliance" },
-    { "lakeshire", "Приозерье", "Lakeshire", 1433, 27.0, 45.0, "Alliance" },
+    { "lakeshire", "Приозерье", "Lakeshire", 1433, IS_FOREVER and 21.9 or 27.0, 45.0, "Alliance" },
     { "darkshire", "Темнолесье", "Darkshire", 1431, 75.0, 47.0, "Alliance" },
     { "sentinelhill", "Сторожевой холм", "Sentinel Hill", 1436, 56.4, 47.5, "Alliance" },
     { "kharanos", "Каранос", "Kharanos", 1426, 47.0, 52.0, "Alliance" },
@@ -687,7 +752,7 @@ local HUBS = {
     { "gromgol", "Гром'гол", "Grom'gol Base Camp", 1434, 32.5, 29.0, "Horde" },
     { "razorhill", "Колючий Холм", "Razor Hill", 1411, 52.0, 42.0, "Horde" },
     { "senjin", "Деревня Сен'джин", "Sen'jin Village", 1411, 56.0, 74.0, "Horde" },
-    { "bloodhoof", "Деревня Кровавого Копыта", "Bloodhoof Village", 1412, 47.0, 58.0, "Horde" },
+    { "bloodhoof", "Деревня Кровавого Копыта", "Bloodhoof Village", 1412, IS_FOREVER and 46.2 or 47.0, IS_FOREVER and 61.6 or 58.0, "Horde" },
     { "crossroads", "Перекрёсток", "The Crossroads", 1413, 51.5, 30.0, "Horde" },
     { "camptaurajo", "Лагерь Таурахо", "Camp Taurajo", 1413, 45.0, 59.0, "Horde" },
     { "splintertree", "Застава Расщепленного Дерева", "Splintertree Post", 1440, 73.0, 61.0, "Horde" },
@@ -705,6 +770,17 @@ local HUBS = {
     { "nighthaven", "Ночная Гавань", "Nighthaven", 1450, 52.0, 40.0, "Both" },
     { "thoriumpoint", "Оплот Тория", "Thorium Point", 1427, 38.0, 27.0, "Both" },
     { "lightshope", "Часовня Последней Надежды", "Light's Hope Chapel", 1423, 71.5, 49.0, "Both" },
+    -- v1.1.3: remaining flight-point outposts from TG.FLIGHT_HUBS
+    { "talrendis", "Застава Талрендис", "Talrendis Point", 1447, 11.9, 77.6, "Alliance" },
+    { "valormok", "Валормок", "Valormok", 1447, 22.0, 49.6, "Horde" },
+    { "talonbranch", "Поляна Когтистых Ветвей", "Talonbranch Glade", 1448, 62.5, 24.2, "Alliance" },
+    { "bloodvenom", "Застава Отравленной Крови", "Bloodvenom Post", 1448, 34.4, 54.0, "Horde" },
+    { "stonetalonpeak", "Пик Каменного Когтя", "Stonetalon Peak", 1442, 36.4, 7.2, "Alliance" },
+    { "thalanaar", "Таланаар", "Thalanaar", 1444, 89.5, 45.9, "Alliance" },
+    { "zoramgar", "Форт Зорам'гар", "Zoram'gar Outpost", 1440, 12.2, 33.8, "Horde" },
+    { "morgansvigil", "Дозор Моргана", "Morgan's Vigil", 1428, 84.3, 68.3, "Alliance" },
+    { "flamecrest", "Пламенеющий Стяг", "Flame Crest", 1428, 65.7, 24.2, "Horde" },
+    { "revantusk", "Деревня Сломанного Клыка", "Revantusk Village", 1425, 81.7, 81.8, "Horde" },
 }
 for i = 1, #HUBS do
     local h = HUBS[i]
@@ -720,6 +796,7 @@ local SUBZONES = {
     { "sw_cathedral", "Соборная площадь", "Cathedral Square", 1453, 56.0, 52.0, "Alliance" },
     { "sw_dwarven", "Квартал Дворфов", "Dwarven District", 1453, 64.0, 36.0, "Alliance" },
     { "sw_keep", "Крепость Штормграда", "Stormwind Keep", 1453, 80.0, 38.0, "Alliance" },
+    { "sw_valley", "Аллея Героев", "Valley of Heroes", 1453, IS_FOREVER and 69.5 or 64.4, IS_FOREVER and 84.5 or 77.6, "Alliance" },
     -- Ironforge districts
     { "if_commons", "Общий зал", "The Commons", 1455, 25.0, 70.0, "Alliance" },
     { "if_mystic", "Палаты Магии", "The Mystic Ward", 1455, 30.0, 18.0, "Alliance" },
@@ -759,7 +836,7 @@ local SUBZONES = {
     { "valleyoftrials", "Долина Испытаний", "Valley of Trials", 1411, 43.0, 68.5, "Horde" },
     { "echoisles", "Острова Эха", "Echo Isles", 1411, 64.0, 82.0, "Horde" },
     { "deathknell", "Похоронный Звон", "Deathknell", 1420, 31.0, 65.0, "Horde" },
-    { "redcloudmesa", "Плато Красного Облака", "Red Cloud Mesa", 1412, 44.0, 77.0, "Horde" },
+    { "redcloudmesa", "Плато Красного Облака", "Red Cloud Mesa", 1412, IS_FOREVER and 43.7 or 44.0, IS_FOREVER and 77.4 or 77.0, "Horde" },
     { "rebelcamp", "Лагерь Повстанцев", "Rebel Camp", 1434, 38.0, 4.0, "Alliance" },
     { "nesingwary", "Экспедиция Эрнестуэя", "Nesingwary's Expedition", 1434, 35.7, 10.5, "Both" },
     { "gurubashi", "Арена Гурубаши", "Gurubashi Arena", 1434, 31.0, 47.6, "Both" },
@@ -1034,7 +1111,7 @@ function TG.NewPlanner(start, opts)
     end
 
     --- Steps to a point (list of {mapID,x,y,title,note,zoneName,kind}), excluding the final point.
-    function planner:PathSteps(lastNodeId)
+    function planner:PathSteps(lastNodeId, start)
         local chain = {}
         local id = lastNodeId
         while id do
@@ -1046,6 +1123,18 @@ function TG.NewPlanner(start, opts)
             local n = chain[k]
             if n.edge then
                 local e = n.edge
+                if e.via then
+                    local prevN = chain[k - 1]
+                    local subStart
+                    if prevN and prevN.start and start then
+                        subStart = start
+                    elseif prevN then
+                        subStart = { mapID = prevN.map, x = prevN.x, y = prevN.y }
+                    else
+                        subStart = start
+                    end
+                    TG.AppendVias(steps, e.via, subStart, e.fromMapId, e.fromX, e.fromY)
+                end
                 steps[#steps + 1] = {
                     mapID = e.fromMapId, x = e.fromX, y = e.fromY, title = (WT.isRU ~= false) and e.title or (e.title_en or e.title), note = (WT.isRU ~= false) and e.instruction or (e.instruction_en or e.instruction),
                     zoneName = TG.ZoneName(e.fromMapId), kind = e.type, toMapID = e.toMapId,
@@ -1093,7 +1182,7 @@ function TG.AppendVias(steps, vias, start, tMap, tx, ty)
         local dPT = TG.Yards(tMap, start.x, start.y, tx, ty)
         for i = 1, #vias do
             local v = vias[i]
-            if v.mapID == tMap and type(v.x) == "number" and type(v.y) == "number" then
+            if (not v.when or v.when(start)) and v.mapID == tMap and type(v.x) == "number" and type(v.y) == "number" then
                 local dVT = TG.Yards(tMap, v.x, v.y, tx, ty)
                 local dPV = TG.Yards(tMap, start.x, start.y, v.x, v.y)
                 if dPT < dVT and (dPT < dPV or dPT <= TG.VIA_SKIP_YARDS) then skipUpTo = i end
@@ -1103,7 +1192,7 @@ function TG.AppendVias(steps, vias, start, tMap, tx, ty)
     for i = 1, #vias do
         local v = vias[i]
         local skip = (i <= skipUpTo) and v.mapID == tMap
-        if not skip and v.mapID and type(v.x) == "number" and type(v.y) == "number" then
+        if not skip and (not v.when or v.when(start)) and v.mapID and type(v.x) == "number" and type(v.y) == "number" then
             local vt, vn = TG.LocalizeVia(v)
             local vstep = { mapID = v.mapID, x = v.x, y = v.y, title = vt, note = vn, zoneName = TG.ZoneName(v.mapID), kind = "walk", via = true }
             local last = steps[#steps]
@@ -1188,7 +1277,7 @@ function TG.Route(start, target, opts)
         return nil, "маршрут не найден"
     end
 
-    local steps = planner:PathSteps(bestNode)
+    local steps = planner:PathSteps(bestNode, start)
     local tMap, tx, ty = bestPt[1], bestPt[2], bestPt[3]
 
     -- micro-navigation chain (High Seat before the Hall of Thanes portal, cave/burrow/house entrances, user vias)
@@ -1328,7 +1417,10 @@ function TG.BuildFlightRoute(start, target, groundRoute, opts)
         end
         if not bestE then return nil end
         depMap, depHub, preCost = bestE.toMapId, bestH, bestC
-        preSteps[1] = {
+        if bestE.via then
+            TG.AppendVias(preSteps, bestE.via, start, sMap, bestE.fromX, bestE.fromY)
+        end
+        preSteps[#preSteps + 1] = {
             mapID = sMap, x = bestE.fromX, y = bestE.fromY,
             title = (WT.isRU ~= false) and bestE.title or (bestE.title_en or bestE.title),
             note = (WT.isRU ~= false) and bestE.instruction or (bestE.instruction_en or bestE.instruction),
@@ -1417,7 +1509,7 @@ function TG.NearestTransport(start, opts)
         end
     end
     if not best then return nil end
-    local steps = planner:PathSteps(bestNode)
+    local steps = planner:PathSteps(bestNode, start)
     -- other departures from the same spot
     local also = {}
     for i = 1, #TG.EDGES do

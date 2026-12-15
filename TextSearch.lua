@@ -321,6 +321,8 @@ local INTENTS = {
     { key = "auction", words = { "аукцион", "ах", "ah", "auction" } },
     { key = "stable", words = { "конюшн", "стойл", "stable" }, phrases = { "смотритель стойл", "stable master" } },
     { key = "mailbox", words = { "почта", "почты", "почту", "почтов", "ящик", "mail", "mailbox" } },
+    { key = "battlemaster", words = { "военачальн", "battlemaster", "battlemasters", "бг", "bg", "pvp", "пвп" },
+      phrases = { "поле боя", "поля боя", "полей боя", "на бг", "battleground", "battlegrounds", "war room" } },
     { key = "weapon_trainer", words = { "оружейник", "оружи", "огнестрел", "ружье", "ружья", "луки", "мечи", "кинжал", "топор", "дробящ", "weapon", "weapons", "weaponsmith" },
       phrases = { "мастер оружия", "weapon master", "weapon trainer" } },
     { key = "prof_trainer", words = { "професси", "кузнечн", "кожевнич", "горное", "горному", "горного", "шахтер", "травнич",
@@ -679,6 +681,17 @@ TS.ALIASES = {
     zone_1413 = { "барренс", "степи", "barrens" },
     zone_2482 = { "хиджал", "hyjal" },
     zone_2521 = { "зефрас", "zephras" },
+    -- v1.1.3: flight-point outposts
+    talrendis = { "талрендис", "застава талрендис", "talrendis", "talrendis point" },
+    valormok = { "валормок", "valormok" },
+    talonbranch = { "поляна когтистых ветвей", "когтистых ветвей", "когтистые ветви", "talonbranch", "talonbranch glade" },
+    bloodvenom = { "застава отравленной крови", "отравленной крови", "отравленная кровь", "bloodvenom", "bloodvenom post" },
+    stonetalonpeak = { "пик каменного когтя", "пик когтя", "stonetalon peak" },
+    thalanaar = { "таланаар", "таланар", "thalanaar" },
+    zoramgar = { "зорамгар", "зорам гар", "форт зорамгар", "zoramgar", "zoram gar", "zoramgar outpost" },
+    morgansvigil = { "дозор моргана", "моргана", "morgans vigil", "morgan vigil" },
+    flamecrest = { "пламенеющий стяг", "пламенеющего стяга", "flame crest", "flamecrest" },
+    revantusk = { "деревня сломанного клыка", "сломанного клыка", "сломанный клык", "revantusk", "revantusk village" },
 }
 
 local aliasIndex   -- normFolded alias -> key

@@ -1,4 +1,4 @@
--- WhereTo.lua — WhereTo v1.1.2 («Куда идти») — Azeroth & WoW Forever GPS Navigator
+-- WhereTo.lua — WhereTo v1.1.3 («Куда идти») — Azeroth & WoW Forever GPS Navigator
 -- Resizable main window, Mini-Tracker HUD, compact floating button, refinement bar, prerequisite checker, slash commands
 -- (/kuda, /куда, /wt, /whereto, /wtway, /kudaway), and automatic cross-zone arrow switching.
 -- ZERO UI reloads, ZERO Blizzard UI taint (Midnight 16001 compliant).
@@ -8,7 +8,7 @@ ns = ns or {}
 local WT = _G.WhereTo or {}
 _G.WhereTo = WT
 
-WT.VERSION = "1.1.2"
+WT.VERSION = "1.1.3"
 -- Custom packaged icon + safe Blizzard texture escapes (WoW fonts have no emoji glyphs).
 WT.ICON = "|TInterface\\AddOns\\WhereTo\\Media\\Icon:14:14|t"
 WT.ICON_TEXT = WT.ICON

@@ -749,6 +749,8 @@ local PREFIX_NOUNS = {
     ["город"] = true, ["деревня"] = true, ["лагерь"] = true,
     ["крепость"] = true, ["остров"] = true, ["район"] = true,
     ["city"] = true, ["town"] = true, ["village"] = true, ["camp"] = true,
+    ["застава"] = true, ["форт"] = true, ["дозор"] = true, ["пост"] = true, ["оплот"] = true,
+    ["outpost"] = true, ["post"] = true,
 }
 
 local function stripLeadingNoun(s)
@@ -764,6 +766,18 @@ function NE.Query(text, opts)
     local t0 = (type(debugprofilestop) == "function") and debugprofilestop() or nil
     local ctx = opts.ctx or NE.Context()
     local raw = text or ""
+    if not (opts.selectedQuestID and opts.selectedQuestID > 0) then
+        local trimmed = string.match(raw, "^%s*(.-)%s*$")
+        if string.find(trimmed, "^#%d") or string.find(trimmed, "^%d") then
+            local res = NE.ImportWay(trimmed, { noArrow = true, ctx = ctx })
+            if res and res.ok then
+                res.query = raw
+                if t0 then res.ms = debugprofilestop() - t0 end
+                if not opts.noArrow then NE.Apply(res, ctx) end
+                return res
+            end
+        end
+    end
     local candidates = {}
     local fixed = TS.NormalizeFix(raw)
     candidates[#candidates + 1] = fixed
@@ -884,29 +898,111 @@ function NE.Alternative(alt, opts)
     return { ok = false, message = "?" }
 end
 
---- Custom `/wtway` (`/kudaway`) "#1438 44.6 58.9 Title; ..."` import.
-function NE.ImportWay(raw)
-    local steps = {}
-    local TG = WT.TravelGraph
-    raw = tostring(raw or "")
-    local curMap = nil
-    local pos = NE.GetPlayerPos()
-    if pos then curMap = pos.mapID end
-    for part in string.gmatch(raw, "[^;]+") do
-        local m, x, y, title = string.match(part, "^%s*#(%d+)%s+([%d%.]+)[%s,]+([%d%.]+)%s*(.-)%s*$")
-        if not m then
-            x, y, title = string.match(part, "^%s*([%d%.]+)[%s,]+([%d%.]+)%s*(.-)%s*$")
-            m = curMap
-        end
-        if m and x and y then
-            m = tonumber(m)
-            steps[#steps + 1] = { mapID = m, x = tonumber(x), y = tonumber(y), title = (title and title ~= "") and title or ("Точка " .. (#steps + 1)),
-                zoneName = TG.ZoneName(m), index = #steps + 1 }
+local function wayTrim(s) return (string.gsub(s or "", "^%s*(.-)%s*$", "%1")) end
+
+--- Resolve a zone / city name prefix ("Азшара", "The Barrens") to a uiMapID, or nil.
+local function wayZoneFromText(text)
+    local TS, TG = WT.TextSearch, WT.TravelGraph
+    local toks = TS.Tokens(TS.NormalizeFix(text))
+    if #toks == 0 then return nil end
+    local best, bestScore = nil, -1
+    local matches = TG.MatchPlaces(toks, 5)
+    for i = 1, #matches do
+        local mt = matches[i]
+        local p = mt.place
+        if p and (p.kind == "zone" or p.kind == "city") and (mt.score or 0) >= 2.3 and mt.score > bestScore and p.mapID then
+            best, bestScore = p.mapID, mt.score
         end
     end
-    if #steps == 0 then return { ok = false, message = (WT.L and WT.L.ERR_WAY_FORMAT) or "Format: /wtway #mapID x y Title" } end
-    local res = finish({ kind = "way", title = steps[#steps].title, steps = steps, notes = {} }, nil)
-    NE.Apply(res)
+    return best
+end
+
+local function wayValidXY(x, y)
+    return type(x) == "number" and type(y) == "number" and x > 0 and x <= 100 and y > 0 and y <= 100
+end
+
+--- Parse one ';' segment. Returns mapID, x, y, title  or  nil, errKind ("format" | "coords" | "zone" | "nopos").
+local function wayParseSegment(seg, curMap)
+    local mStr, xStr, yStr, rest
+    local mapID, x, y
+    if string.sub(seg, 1, 1) == "#" then
+        -- a) #mapID x y [Title]
+        mStr, xStr, yStr, rest = string.match(seg, "^#(%d+)[%s,]+([%d%.]+)[%s,]+([%d%.]+)(.*)$")
+        if not mStr then return nil, "format" end
+        mapID = tonumber(mStr)
+    elseif string.find(seg, "^[%d%.]") then
+        local aStr, bStr, tail = string.match(seg, "^([%d%.]+)[%s,]+([%d%.]+)(.*)$")
+        if not aStr then return nil, "format" end
+        local cStr, tail2 = string.match(tail, "^[%s,]+([%d%.]+)(.*)$")
+        local aNum = tonumber(aStr)
+        if cStr and string.find(aStr, "^%d+$") and aNum and aNum > 100
+            and (tail2 == "" or string.find(tail2, "^[%s,]")) then
+            -- b) mapID x y [Title] (x <= 100 always, so a leading integer > 100 is a uiMapID; never remapped)
+            mapID, xStr, yStr, rest = aNum, bStr, cStr, tail2
+        else
+            -- d) x y [Title] on the current map
+            if not curMap then return nil, "nopos" end
+            mapID, xStr, yStr, rest = curMap, aStr, bStr, tail
+        end
+    else
+        -- c) ZoneOrCity x y [Title]
+        local prefix
+        prefix, xStr, yStr, rest = string.match(seg, "^(.-)[%s,]+([%d%.]+)[%s,]+([%d%.]+)(.*)$")
+        if not prefix then return nil, "format" end
+        prefix = wayTrim(prefix)
+        if prefix == "" then return nil, "format" end
+        mapID = wayZoneFromText(prefix)
+        if not mapID then return nil, "zone" end
+    end
+    if rest ~= "" and not string.find(rest, "^[%s,]") then return nil, "format" end
+    x, y = tonumber(xStr), tonumber(yStr)
+    if not wayValidXY(x, y) then return nil, "coords" end
+    local title = wayTrim(string.gsub(rest, "^[%s,]+", ""))
+    return mapID, x, y, title
+end
+
+--- Custom `/wtway` (`/kudaway`) import. Each ';' segment is one of:
+---   #1438 44.6 58.9 Title | 1447 11.9 77.6 Title | Azshara 11.9 77.6 Title | 44.6 58.9 Title
+--- Any bad segment rejects the whole command (active waypoints stay untouched).
+--- opts = { noArrow = bool, ctx = ctx } (optional).
+function NE.ImportWay(raw, opts)
+    local TG = WT.TravelGraph
+    local L = WT.L
+    local ctx = opts and opts.ctx
+    raw = tostring(raw or "")
+    local segs = {}
+    for part in string.gmatch(raw, "[^;]+") do
+        local s = wayTrim(part)
+        if s ~= "" then segs[#segs + 1] = s end
+    end
+    local formatMsg = (L and L.ERR_WAY_FORMAT) or "Format: /wtway #mapID x y Title"
+    if #segs == 0 then return { ok = false, message = formatMsg } end
+    local curMap
+    local pos = (ctx and ctx.pos) or NE.GetPlayerPos()
+    if pos and pos.mapID then curMap = TG.ResolveMap(pos.mapID) or pos.mapID end
+    local steps = {}
+    for i = 1, #segs do
+        local m, x, y, title = wayParseSegment(segs[i], curMap)
+        if not m then
+            local kind = x
+            local msg
+            if kind == "nopos" then
+                msg = (L and L.ERR_NO_POS) or "Could not determine your player position."
+            elseif kind == "coords" then
+                msg = fmt((L and L.ERR_WAY_COORDS) or "Bad point '%s': x and y must be in 0-100.", segs[i])
+            elseif kind == "zone" then
+                msg = fmt((L and L.ERR_WAY_ZONE) or "Unknown zone in '%s'.", segs[i])
+            else
+                msg = formatMsg
+            end
+            return { ok = false, message = msg }
+        end
+        local n = #steps + 1
+        steps[n] = { mapID = m, x = x, y = y, title = (title ~= "") and title or ("Точка " .. n),
+            zoneName = TG.ZoneName(m), index = n }
+    end
+    local res = finish({ kind = "way", title = steps[#steps].title, steps = steps, notes = {} }, ctx)
+    if not (opts and opts.noArrow) then NE.Apply(res, ctx) end
     return res
 end
 

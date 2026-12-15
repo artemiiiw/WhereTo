@@ -1,4 +1,4 @@
--- Locale.lua — WhereTo v1.1.2 (Azeroth & WoW Forever GPS Navigator)
+-- Locale.lua — WhereTo v1.1.3 (Azeroth & WoW Forever GPS Navigator)
 -- Bilingual localization: native Russian (ruRU) and English (enUS / international fallback).
 -- Pure Lua 5.1, zero external dependencies, zero Blizzard UI taint.
 
@@ -55,7 +55,7 @@ local RU = {
     BTN_RESET_MSG = "Кнопка возвращена наверх экрана.",
     HELP_LINE1 = "/kuda (/куда, /wt, /whereto) — окно • /kuda <куда> — стрелка сразу (напр. /kuda починка, /kuda чертоги)",
     HELP_LINE2 = "/kuda clear — сброс стрелки • /kuda check — проверка пререквизитов • /kuda hide|show|reset — кнопка",
-    HELP_LINE3 = "/wtway (/kudaway) #карта x y Название; ... — свой многошаговый маршрут",
+    HELP_LINE3 = "/wtway (/kudaway) #карта x y Название | карта x y | Зона x y | x y; ... — свой многошаговый маршрут",
     TT_TITLE_FMT = "WhereTo «Куда идти» v%s",
     TT_CLICKS = "ЛКМ: открыть/закрыть • ПКМ: список мест",
     TT_DRAG = "Shift + ЛКМ: перетащить кнопку",
@@ -78,6 +78,7 @@ local RU = {
     CAT_WEAPON_TRAINER = "Мастер оружия",
     CAT_PROF_TRAINER = "Тренер профессии",
     CAT_MAILBOX = "Почтовый ящик",
+    CAT_BATTLEMASTER = "Военачальник (поле боя)",
     CAT_TRANSPORT = "Транспорт",
     ERR_NO_QUESTIEDB = "Пререквизит QuestieDB не загружен — поиск NPC и квестов недоступен. Установи и включи аддоны Questie + QuestieDB (/kuda check).",
     ERR_SERVICE_NOT_FOUND = "Не нашёл: %s (дружественных для твоей фракции).",
@@ -85,7 +86,9 @@ local RU = {
     ERR_UNKNOWN_PLACE = "Неизвестное место.",
     ERR_NO_POS = "Не удалось определить твою позицию.",
     ERR_NO_TRANSPORT = "Транспорт рядом не найден.",
-    ERR_WAY_FORMAT = "Формат: /wtway #1453 72.0 27.6 Поезд; #1455 27.6 47.8 Чертоги",
+    ERR_WAY_FORMAT = "Формат: /wtway #1453 72.0 27.6 Поезд; 1447 11.9 77.6 Талрендис; Азшара 11.9 77.6; 44.6 58.9",
+    ERR_WAY_COORDS = "Ошибка в '%s': x и y должны быть больше 0 и не больше 100. Маршрут не изменён.",
+    ERR_WAY_ZONE = "Ошибка в '%s': неизвестная зона или город. Маршрут не изменён.",
     NOTE_IN_INSTANCE = "Ты сейчас внутри туннеля/инстанса (игра скрывает координаты) — точка поставлена снаружи, стрелка подхватится сразу на выходе.",
     NOTE_MAILBOX_INN = "Почтовый ящик стоит у входа в таверну.",
     NOTE_HOSTILE_NPC = "Это враждебный NPC/моб — будь осторожен.",
@@ -206,7 +209,7 @@ local EN = {
     BTN_RESET_MSG = "Floating button reset to top center.",
     HELP_LINE1 = "/wt (/whereto, /kuda, /куда) — toggle window • /wt <where> — instant route & arrow (e.g. /wt repair, /wt deadmines)",
     HELP_LINE2 = "/wt clear — clear arrow • /wt check — check prerequisites • /wt hide|show|reset — floating button",
-    HELP_LINE3 = "/wtway (/kudaway) #mapID x y Title; ... — custom multi-step route",
+    HELP_LINE3 = "/wtway (/kudaway) #mapID x y Title | mapID x y | Zone x y | x y; ... — custom multi-step route",
     TT_TITLE_FMT = "WhereTo Navigator v%s",
     TT_CLICKS = "Left-Click: toggle window • Right-Click: places list",
     TT_DRAG = "Shift + Left-Click: drag button",
@@ -229,6 +232,7 @@ local EN = {
     CAT_WEAPON_TRAINER = "Weapon Master",
     CAT_PROF_TRAINER = "Profession Trainer",
     CAT_MAILBOX = "Mailbox",
+    CAT_BATTLEMASTER = "Battlemaster",
     CAT_TRANSPORT = "Transit",
     ERR_NO_QUESTIEDB = "Prerequisite QuestieDB is not loaded — NPC & quest spawns unavailable. Install & enable Questie + QuestieDB (/wt check).",
     ERR_SERVICE_NOT_FOUND = "Could not find friendly %s for your faction.",
@@ -236,7 +240,9 @@ local EN = {
     ERR_UNKNOWN_PLACE = "Unknown destination.",
     ERR_NO_POS = "Could not determine your player position.",
     ERR_NO_TRANSPORT = "No nearby transport found.",
-    ERR_WAY_FORMAT = "Format: /wtway #1453 72.0 27.6 Tram; #1455 27.6 47.8 Hall of Thanes",
+    ERR_WAY_FORMAT = "Format: /wtway #1453 72.0 27.6 Tram; 1447 11.9 77.6 Talrendis; Azshara 11.9 77.6; 44.6 58.9",
+    ERR_WAY_COORDS = "Bad point '%s': x and y must be above 0 and at most 100. Route unchanged.",
+    ERR_WAY_ZONE = "Bad point '%s': unknown zone or city. Route unchanged.",
     NOTE_IN_INSTANCE = "You are inside a tunnel/instance (Blizzard hides indoor coordinates) — pin placed outside, arrow engages on exit.",
     NOTE_MAILBOX_INN = "A mailbox is located right outside the inn.",
     NOTE_HOSTILE_NPC = "Warning: hostile NPC/mob — approach with caution.",

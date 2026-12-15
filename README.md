@@ -1,65 +1,95 @@
-# WhereTo — Azeroth & WoW Forever GPS Navigator (`/wt`, `/kuda`, `/куда`)
+# WhereTo — In-Game GPS for WoW Forever & Classic (`/wt`, `/kuda`)
 
 <p align="center">
-  <img src="Media/WhereTo_Logo_400.png" alt="WhereTo Logo" width="160" />
+  <img src="https://raw.githubusercontent.com/artemiiiw/WhereTo/main/Media/WhereTo_Banner_1280.png" alt="WhereTo — In-Game GPS for WoW Forever & Classic" width="100%" />
 </p>
 
-**WhereTo** (*«Куда идти»*, **v1.1.0**) is an instant, zero-reload in-game GPS navigator for **World of Warcraft: Forever (`1.60.1` / `Interface: 16001`)** and **Classic Era**. Ask where to go in plain English or Russian — a dungeon, capital, city district, ship, tram, nearest repair vendor, underground class trainer, cave objective, or active quest — and **WhereTo** plots a turn-by-turn multi-hop route and points your **TomTom** arrow automatically as you cross zones and enter caves or multi-floor buildings.
+**In-game GPS for WoW Forever (`1.60.1`) & Classic Era** — type `/wt repair`, `/wt rogue trainer`, `/wt battlemaster`, or `/wt deadmines` and follow the arrow across ships, trams, flight paths, and cave entrances.
+
+No `/reload`, zero lag (~3 ms), and **zero UI taint** (never breaks Group Finder, World Map, or Blizzard frames).
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/artemiiiw/WhereTo/main/Media/WhereTo_Showcase_UI.png" alt="WhereTo UI & Mini-Tracker Showcase" width="100%" />
+</p>
 
 ---
 
-## ✨ Features
+## Try Typing in Chat
 
-- **3-Layer 3D Micro-Navigation (Caves, Underground Burrows, Cellars & Multi-Floor Towers):**
-  - **Layer 1 (`QuestieDB` + `TravelGraph`):** `15,500+` NPCs, services, objects & quest spawns across `54` zones, `6` capitals, `31` dungeons, `47` towns/hubs, and `58` city districts.
-  - **Layer 2 (`OverridesDB`):** Built-in ground-truth approach waypoints for **`143` multi-level NPCs, `193` quests, and `109` caves, mines, barrow dens, cellars & multi-floor buildings** — routes you **first to the cave mouth / hollow tree root tunnel / tavern basement door / 2nd-floor stairs** and **then inside to the NPC or quest objective** (automatically skipping the entrance once you are already inside!).
-  - **Layer 3 (In-Game User Refinements):** One-click **`[Entrance Here]` (`[Вход здесь]`)** and **`[Exact Spot]` (`[Это здесь]`)** buttons right on the route card, plus free-form coordinate/note input (`"31.8 16.7 tunnel under roots"` or `"upstairs left room"`) and **`/wt export` / `/wt import`** to share discoveries.
-- **1-Click Flight-Path vs. Ground/Ship Toggle (`[Via Flight]` / `[By Ground/Ship]`):** Instantly switch cross-zone routes between your local **Flight Master** and overland/ship/tram transit.
-- **Multi-Hop Transit Routing (Dijkstra Pathfinder):** Knows ships, zeppelins, the Deeprun Tram, portals, Goblin Ferries, and **WoW Forever** custom transit (Stormwind Harbor ⇄ Auberdine direct boat, Auberdine → Baradin Bay / Menethil → Southshore loop boat, Skycutters to Zephras Isle, Cartel Port ⇄ Powderfuse Port ferry).
-- **OS-Style Resizable Window, Mini-Tracker HUD & Compact Top Pill:** Drag the bottom-right corner to resize the window (`520×356` to `980×760`), collapse to a compact **Mini-Tracker HUD** (`/wt mini`), or scale the sleek `68×20` top pill (`/wt scale 75|100|125`).
-- **Smart Bilingual Search (`enUS` & `ruRU`):** Understands English & Russian queries, colloquial spellings (`orgrimmar` / `огримар`, `hillsbrad` / `хилсбрад`, `stv` / `ств`, `чт`, `мк`), typos, Russian grammatical cases, and accidental wrong keyboard layout (`gjxbyrf` → `починка`).
-- **Zero Reloads & Zero Midnight UI Taint:** Runs in ~3 ms purely in Lua memory and never touches Blizzard's protected `UISpecialFrames`, `WorldMapFrame`, `PVEFrame` (Group Finder), or `C_QuestLog.SetSelectedQuest`.
-
----
-
-## 📦 Prerequisites (Recommended Companion Addons)
-
-**WhereTo** works standalone out of the box for all **zones, capitals, city districts, towns, transport routes, and dungeon entrances** (using Blizzard's native Map Pin & SuperTrack arrow if `TomTom` is absent). For the complete experience, install these two standard addons:
-
-1. **[TomTom](https://www.curseforge.com/wow/addons/tomtom)** *(Recommended)* — Enables the floating 3D directional **CrazyArrow** and multi-pin route markers.
-2. **[Questie](https://www.curseforge.com/wow/addons/questie) + `QuestieDB`** *(Recommended)* — Provides the 15,500+ NPC & quest spawn database for **nearest repair, trainers, vendors, NPC name search, and quest objective routing**.
-
-Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify that all prerequisites are active.
+```text
+/wt repair                -> nearest repair vendor for your faction
+/wt battlemaster          -> closest PvP Battlemaster (through Stormwind Keep bridge & doors)
+/wt rogue trainer         -> leads to the Hollow Tree entrance [31.8, 16.7], then inside to trainer
+/wt deadmines             -> full multi-hop route (ships, tram, zone borders, mine tunnel)
+/wt via flight            -> route via your local Flight Master instead of boats/walking
+/wt 1447 11.9 77.6 Hub    -> direct route across borders to any coordinates
+/wt mini                  -> toggle the compact Mini-Tracker HUD while running
+```
 
 ---
 
-## ⌨️ Slash Commands
+## Why Players Use WhereTo
+
+### Stops Sending You Into Walls, Cliffs & Wrong Floors
+Standard waypoint addons drop one pin straight through mountains or tavern walls. **WhereTo** includes **148 tricky NPCs, 193 quests, and 110 caves, burrows, keeps, basements & multi-floor buildings**:
+- Sends you **first to the cave mouth, hollow tree root tunnel, moat bridge, or basement door**, then guides you inside to the target.
+- **Automatically skips entrance steps** when you are already inside.
+- **Fix or share any spot in 1 click:** use `[Entrance Here]` or `[Exact Spot]` right on the route card, or type `"31.8 16.7 entrance under roots"`, and share strings with friends via `/wt export` & `/wt import`.
+
+### Built Specifically for WoW Forever (`1.60.1`) + Classic Era
+- **Fixed shifted WoW Forever maps:** accurate routes for Stormwind Main Gates & Heroes Archway, Stormwind Harbor & Keep, Redridge Mountains (Lakeshire), Mulgore caves, and Eastern Plaguelands — while keeping Classic Era (`1.15.x`) fallback coordinates intact.
+- **Knows custom Forever transit:** Stormwind Harbor ⇄ Auberdine direct boat, Auberdine → Menethil → Southshore loop, Zephras Isle Skycutters, Cartel Port ⇄ Powderfuse Port ferry, Deeprun Tram, Horde Zeppelins, and all **54 zones**, **6 capitals**, **31 dungeons**, and **all flight outposts** (including Talrendis Point, Valormok, Morgan's Vigil, etc.).
+
+### One-Click Travel Modes & Clean HUD
+- **`[By Ground/Ship]` vs. `[Via Flight]`:** explicit two-button selector on every cross-zone route — pick ground/ship transit or fly via your local Flight Master; the arrow waits at the Flight Master and auto-advances on landing.
+- **Resizable Window + Mini-Tracker HUD (`/wt mini`):** drag the bottom-right corner (`520×356` up to `980×760`), collapse into a tiny running HUD, or resize the `68×20` top pill (`/wt scale 75|100|125`, `Shift + Left-Click` to move).
+
+### Smart Bilingual Search (`enUS` & `ruRU`)
+- Handles typos, slang (`dm`, `sm`, `stv`, `org`, `if`, `sw`), Russian cases (`где починиться в стальгорне`), and accidental wrong keyboard layout (`gjxbyrf` → `починка`, `nbhbcafkm` → `тирисфаль`).
+- **Active Quest Panel:** click any quest in your log to route straight to its nearest unfinished objective or turn-in NPC.
+
+---
+
+## Companion Addons
+
+**WhereTo works standalone** out of the box for zones, capitals, districts, ships/trams/flights, and dungeon entrances (using Blizzard's native Map Pin & SuperTrack arrow when `TomTom` isn't installed). For the complete experience, install:
+
+1. **[TomTom](https://www.curseforge.com/wow/addons/tomtom)** *(Recommended)* — floating 3D **CrazyArrow** and multi-step waypoint auto-advance.
+2. **[Questie](https://www.curseforge.com/wow/addons/questie) + `QuestieDB`** *(Recommended)* — 15,500+ NPC & quest spawn database for nearest repair, trainers, battlemasters, NPC name search, and quest routing.
+
+Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup status.
+
+---
+
+## Slash Commands
 
 | Command | Action |
 |---|---|
-| `/wt` or `/whereto` or `/kuda` or `/куда` | Open / close the **WhereTo** navigator window |
-| `/wt <destination>` or `/kuda <куда>` | Plot route & set arrow immediately without opening the window (e.g. `/wt repair`, `/wt rogue trainer`, `/kuda починка`, `/kuda огримар`) |
-| `/wt mini` or `/kuda mini` | Toggle the compact **Mini-Tracker HUD** |
-| `/wt scale 75\|100\|125` | Adjust top floating button size (**Shift + Left-Click** to drag) |
-| `/wt export` / `/wt import <text>` | Export or import custom in-game coordinate & entrance refinements |
-| `/wt clear` or `/kuda clear` (`/kuda сброс`) | Clear the active route and arrow |
-| `/wt check` or `/kuda check` (`/kuda статус`) | Check status of prerequisites (`QuestieDB`, `TomTom`, `Questie`) |
-| `/wt hide` / `show` / `reset` | Hide, show, or reset the top floating HUD button |
-| `/wtway #mapID x y Title; ...` (`/kudaway`) | Import a custom multi-step coordinate chain |
+| `/wt` · `/whereto` · `/kuda` · `/куда` | Open / close the **WhereTo** GPS window |
+| `/wt <destination>` or `/kuda <куда>` | Plot route & set arrow immediately (e.g. `/wt repair`, `/wt battlemaster`, `/kuda починка`) |
+| `/wt <mapID or Zone> <x> <y> [Title]` | Route across zones directly to coordinates (`/wt 1447 11.9 77.6 Talrendis`) |
+| `/wtway ...` / `/kudaway ...` | Set a multi-step coordinate chain separated by `;` |
+| `/wt mini` / `/kuda mini` | Toggle the compact **Mini-Tracker HUD** |
+| `/wt scale 75\|100\|125` | Resize the top HUD button (`Shift + Left-Click` to drag) |
+| `/wt export` / `/wt import <text>` | Export or import custom in-game entrance & spot refinements |
+| `/wt clear` / `/kuda сброс` | Clear the active route and arrow |
+| `/wt check` / `/kuda статус` | Run diagnostics for `QuestieDB` and `TomTom` |
+| `/wt hide` / `show` / `reset` | Hide, show, or reset the floating button position |
 
 ---
 
-## 🇷🇺 Кратко на русском
+## 🇷🇺 На русском
 
-**WhereTo («Куда идти», v1.1.0)** — мгновенный внутриигровой GPS-навигатор для **WoW Forever (`1.60.1`)** и Classic без перезагрузок интерфейса (`/reload`) и без единого конфликта с системным Поиском группы.
+**WhereTo («Куда идти», v1.1.3)** — внутриигровой GPS-навигатор для **WoW Forever (`1.60.1`)** и Classic Era без `/reload` и без единого конфликта с Поиском группы.
 
-- **3D-микронавигация по пещерам, дуплам, подвалам и этажам:** ведёт сначала ко входу в пещеру / туннель в корнях дерева / подвал таверны / лестницу 2-го этажа, а затем внутрь к тренеру или цели квеста (и сам пропускает вход, если вы уже внутри).
-- **Уточнение точек прямо в игре:** кнопки **«Вход здесь»**, **«Это здесь»** и **«Уточнить»** (можно ввести `31.8 16.7 вход под корнями` или текстовую заметку) + экспорт `/kuda export`.
-- **Переключатель «Через полётку / Своим ходом»**, изменение размера окна мышкой за правый нижний угол, компактный **Мини-трекер** (`/kuda mini`) и уменьшенная в 3 раза кнопка `/kuda` сверху экрана (`Shift + ЛКМ` — перетащить, `/kuda scale 75|100|125` — масштаб).
-- **Пререквизиты:** **TomTom** (3D-стрелка) + **Questie / QuestieDB** (база 15 500+ NPC и квестов; проверка в игре: `/kuda check`).
+- Пишите прямо в чат: `/kuda починка`, `/kuda поле боя`, `/kuda тренер разбойников`, `/kuda мёртвые копи`, `/kuda застава талрендис` или `/kuda 1447 11.9 77.6` — стрелка TomTom поведёт через корабли, поезда, дирижабли, полётки и входы в пещеры/подвалы.
+- **Исправлены сдвинутые карты WoW Forever:** Главные ворота, порт и Крепость Штормграда (военачальники БГ), Приозерье в Красногорье, пещеры Мулгора и ВЧЗ, лифты Подгорода, туннель Дун Алгаза, Даларан, входы в Огненную Пропасть и Марадон.
+- **Умный поиск:** понимает опечатки, падежи, сленг (`бг`, `мк`, `огримар`) и неверную раскладку (`gjxbyrf` → `починка`).
+- **Удобный интерфейс:** явные кнопки режима маршрута **`[Своим ходом]`** / **`[Через полётку]`**, **`[Мини]`**-трекер, изменение размера окна за правый нижний угол, уточнения точек в 1 клик (**`[Вход здесь]`**, **`[Это здесь]`**, `/kuda export`).
+- **Проверка готовности в игре:** `/kuda check`.
 
 ---
 
-## 📄 License
+## License
 
 Released under the [MIT License](LICENSE).
