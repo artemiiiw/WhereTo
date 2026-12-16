@@ -20,6 +20,8 @@ No `/reload`, instant results (~3 ms), and **zero UI taint** (never breaks Group
 /wt via flight            -> route via your local Flight Master instead of boats/walking
 /wt 1447 11.9 77.6 Hub    -> direct route across borders to any coordinates
 /wt mini                  -> toggle the compact Mini-Tracker HUD while running
+/kuda line dots           -> set the minimap route style to breadcrumbs
+/kuda plan Sentinel Hill -> 1436:42.5,71.7 Deadmines entrance
 ```
 
 ---
@@ -39,6 +41,8 @@ Standard waypoint addons drop one pin straight through mountains or tavern walls
 ### One-Click Travel Modes & Clean HUD
 - **`[By Ground/Ship]` vs. `[Via Flight]`:** explicit two-button selector on every cross-zone route — pick ground/ship transit or fly via your local Flight Master; the arrow waits at the Flight Master and auto-advances on landing.
 - **Compact Resizable Window + Mini-Tracker HUD (`/wt mini`):** opens balanced by default (`675×465`) so Azeroth stays clearly visible around all sides, drag bottom-right corner (`460×320` up to `980×760`), collapse into a tiny running HUD, or resize the `68×20` top pill (`/wt scale 75|100|125`, `Shift + Left-Click` to move).
+- The **minimap route line** follows walking terrain where a navigation mesh is available and connects WhereTo's waypoints elsewhere. It supports rotating, square and round minimaps, with dashed flight segments and a dots style. The line is enabled by default.
+- To start a **task queue**, enter destinations in one line, using `->`, `→`, or a semicolon between tasks. Mix places, NPCs, services, quest queries, and coordinates such as `1436:56.2,47.5 Sentinel Hill`. The Mini-Tracker shows task progress such as `[2/4]`. TomTom arrival advances the queue, and the Mini-Tracker's `[▶]` button advances it from the final waypoint of a task. The active queue is saved across reloads.
 
 ### Smart Bilingual Search (`enUS` & `ruRU`)
 - Handles typos, slang (`dm`, `sm`, `stv`, `org`, `if`, `sw`), Russian cases (`где починиться в стальгорне`), and accidental wrong keyboard layout (`gjxbyrf` → `починка`, `nbhbcafkm` → `тирисфаль`).
@@ -52,6 +56,7 @@ Standard waypoint addons drop one pin straight through mountains or tavern walls
 
 1. **[TomTom](https://www.curseforge.com/wow/addons/tomtom)** *(Recommended)* — floating 3D **CrazyArrow** and multi-step waypoint auto-advance.
 2. **[Questie](https://www.curseforge.com/wow/addons/questie) + `QuestieDB`** *(Recommended)* — 15,500+ NPC & quest spawn database for nearest repair, trainers, battlemasters, NPC name search, and quest routing.
+3. **`Polestar_Nav` or `Shortest Path Forever`** *(Optional)* — supplies the terrain mesh for walking routes when installed separately.
 
 Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup status.
 
@@ -65,10 +70,13 @@ Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup s
 | `/wt <destination>` or `/kuda <куда>` | Plot route & set arrow immediately (e.g. `/wt repair`, `/wt battlemaster`, `/kuda починка`) |
 | `/wt <mapID or Zone> <x> <y> [Title]` | Route across zones directly to coordinates (`/wt 1447 11.9 77.6 Talrendis`) |
 | `/wtway ...` / `/kudaway ...` | Set a multi-step coordinate chain separated by `;` |
+| `/kuda line [on\|off\|solid\|dots]` | Toggle the minimap route line or set its visibility or style |
+| `/kuda plan <tasks>` / `/kuda chain <tasks>` | Start a task queue, for example `/kuda plan Sentinel Hill -> 1436:42.5,71.7 Deadmines entrance` |
+| `/kuda next` / `/kuda prev` / `/kuda list` | Advance, go back, or list the current queue |
 | `/wt mini` / `/kuda mini` | Toggle the compact **Mini-Tracker HUD** |
 | `/wt scale 75\|100\|125` | Resize the top HUD button (`Shift + Left-Click` to drag) |
 | `/wt export` / `/wt import <text>` | Export or import custom in-game entrance & spot refinements |
-| `/wt clear` / `/kuda сброс` | Clear the active route and arrow |
+| `/wt clear` / `/kuda сброс` | Clear the active route, arrow, and task queue |
 | `/wt check` / `/kuda статус` | Run diagnostics for `QuestieDB` and `TomTom` |
 | `/wt hide` / `show` / `reset` | Hide, show, or reset the floating button position |
 
@@ -82,6 +90,8 @@ Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup s
 - **Исправлены сдвинутые карты WoW Forever:** Главные ворота, порт и Крепость Штормграда (военачальники БГ), Приозерье в Красногорье, пещеры Мулгора и ВЧЗ, лифты Подгорода, туннель Дун Алгаза, Даларан, входы в Огненную Пропасть и Марадон.
 - **Умный поиск:** понимает опечатки, падежи, сленг (`бг`, `мк`, `огримар`) и неверную раскладку (`gjxbyrf` → `починка`).
 - **Удобный интерфейс:** явные кнопки режима маршрута **`[Своим ходом]`** / **`[Через полётку]`**, **`[Мини]`**-трекер, изменение размера окна за правый нижний угол, уточнения точек в 1 клик (**`[Вход здесь]`**, **`[Это здесь]`**, `/kuda export`).
+- **Маршрут на миникарте** можно включить командой `/kuda линия вкл` или выключить командой `/kuda линия выкл`. Вид маршрута меняют `/kuda линия линия` и `/kuda линия точки`.
+- Для запуска **очереди задач** введите `/kuda план Гриан Камнегрив -> Кузнец Аргус`. Команды `/kuda далее`, `/kuda назад` и `/kuda очередь` управляют очередью.
 - **Проверка готовности в игре:** `/kuda check`.
 
 ---

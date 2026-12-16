@@ -8,7 +8,7 @@
 ## Category: Map
 ## Category-ruRU: Карта
 ## IconTexture: Interface\AddOns\WhereTo\Media\Icon
-## OptionalDeps: TomTom, Questie, QuestieDB
+## OptionalDeps: TomTom, Questie, QuestieDB, Polestar_Nav
 ## SavedVariables: WhereToDB
 ## AddonCompartmentFunc: WhereTo_OnAddonCompartmentClick
 ## X-License: MIT
@@ -21,4 +21,7 @@ OverridesDB.lua
 ServiceFinder.lua
 TomTomBridge.lua
 NavigatorEngine.lua
+MeshBridge.lua
+MinimapLine.lua
+RouteChain.lua
 WhereTo.lua

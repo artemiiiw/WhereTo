@@ -1,5 +1,10 @@
 # WhereTo Changelog
 
+## Unreleased
+
+- Added an optional terrain-aware minimap route line with waypoint fallback, dashed flight segments, and solid or dotted styling via `/kuda line`.
+- Added saved one-line task queues via `/kuda plan` or arrow-separated destinations. Queues advance on TomTom arrival, with manual controls in chat and task progress in the Mini-Tracker.
+
 ## v1.1.3 (2026-12-15)
 - **Battlemasters search (`/wt battlemaster`, `/wt bg`, `/kuda поле боя`, `/kuda бг`):**
   - Added new `battlemaster` service category across `TextSearch.lua`, `ServiceFinder.lua`, and `Locale.lua` (with automatic `DEFAULT_FLAGS` fallback when `LibQuestieDB.Enum.npcFlags` omits `BATTLEMASTER`).

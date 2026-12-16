@@ -1256,6 +1256,7 @@ function UI.RunSearch(text)
         end
         return nil
     end
+    WT.RouteChain.Clear()
     local opts = {}
     if UI.selectedQuestID and UI.selectedQuestID > 0 then
         opts.selectedQuestID = UI.selectedQuestID
@@ -1290,6 +1291,7 @@ function UI.RunPlace(key)
 end
 
 function UI.ClearArrow()
+    WT.RouteChain.Clear()
     WT.TomTomBridge.ClearRoute()
     WT.Print(L().ARROW_CLEARED)
     if UI.pill then UI.pill:Hide() end
@@ -1512,6 +1514,8 @@ end
 -- Mini-Tracker HUD (WhereToMiniFrame)
 --------------------------------------------------------------------------------
 
+local MINI_CHAIN_NEXT = "|TInterface\\Buttons\\UI-SpellbookIcon-NextPage-Up:14:14|t"
+
 function UI.RefreshMiniLabels()
     local m = UI.mini
     if not m then return end
@@ -1519,10 +1523,10 @@ function UI.RefreshMiniLabels()
     m.expandBtn:SetText(loc.MINI_EXPAND)
     m.closeBtn:SetText(loc.MINI_CLOSE)
     m.prevBtn:SetText(loc.MINI_PREV)
-    m.nextBtn:SetText(loc.MINI_NEXT)
     m.arrowBtn:SetText(loc.MINI_ARROW)
     m.entranceBtn:SetText(loc.MINI_ENTRANCE)
     m.hereBtn:SetText(loc.MINI_HERE)
+    UI.UpdateMini()
 end
 
 function UI.CreateMini()
@@ -1584,6 +1588,9 @@ function UI.CreateMini()
         local TB = WT.TomTomBridge
         local _, i, n = TB.GetActiveStep()
         if not i then return false end
+        if delta == 1 and i == n and WT.RouteChain.IsActive() then
+            return WT.RouteChain.Next(true)
+        end
         local j = i + delta
         if j < 1 or j > n then return false end
         return TB.SetSingleStep(j)
@@ -1618,7 +1625,11 @@ function UI.UpdateMini()
     local TB = WT.TomTomBridge
     local s, i, n = TB.GetActiveStep()
     local r = TB.currentRoute
-    m.title:SetText(WT.ICON .. " |cFF00FFAA" .. tostring((r and r.title) or "WhereTo") .. "|r")
+    local task, taskCount, taskTitle = WT.RouteChain.GetProgress()
+    local title = (r and r.title) or taskTitle or "WhereTo"
+    if task then title = string.format("[%d/%d] %s", task, taskCount, title) end
+    m.title:SetText(WT.ICON .. " |cFF00FFAA" .. tostring(title) .. "|r")
+    m.nextBtn:SetText((task and s and i == n) and MINI_CHAIN_NEXT or loc.MINI_NEXT)
     if s then
         m.stepText:SetText(string.format(loc.MINI_STEP_FMT, i, n, tostring(s.title), f1(s.x), f1(s.y)))
         local extra = tostring(s.zoneName or "")
@@ -1638,7 +1649,6 @@ function UI.SetMiniMode(on)
         if UI.frame and UI.frame:IsShown() then UI.frame:Hide() end
         UI.RefreshMiniLabels()
         UI.mini:Show()
-        UI.UpdateMini()
         return true
     end
     DB().miniMode = false
@@ -1653,6 +1663,12 @@ function UI.HideMini()
     if UI.mini then UI.mini:Hide() end
 end
 
+local function updateMinimapRoute(route)
+    WT.MeshBridge.RequestForRoute(route, function(data) WT.MinimapLine.SetRouteData(data) end)
+end
+
+WT.TomTomBridge.AddListener(updateMinimapRoute)
+WT.TomTomBridge.AddArriveListener(WT.RouteChain.OnRouteArrived)
 WT.TomTomBridge.AddListener(function()
     if UI.frame and UI.frame:IsShown() and UI.lastResult and UI.lastResult.ok then UI.Render(UI.lastResult) end
     UI.UpdateMini()
@@ -1802,10 +1818,34 @@ local function printResult(res)
     end
 end
 
+local function lineCommand(option)
+    local line, loc = WT.MinimapLine, L()
+    if option == "" then
+        line.SetEnabled(not line.IsEnabled())
+    elseif option == "on" or option == "вкл" then
+        line.SetEnabled(true)
+    elseif option == "off" or option == "выкл" then
+        line.SetEnabled(false)
+    elseif option == "solid" or option == "линия" then
+        line.SetStyle("line")
+    elseif option == "dots" or option == "точки" then
+        line.SetStyle("dots")
+    else
+        WT.Print(loc.LINE_USAGE)
+        return false
+    end
+    local status = line.IsEnabled() and loc.LINE_ON or loc.LINE_OFF
+    local style = line.GetStyle() == "dots" and loc.LINE_DOTS or loc.LINE_SOLID
+    WT.Print(string.format(loc.LINE_STATUS_FMT, status, style))
+    return true
+end
+
 function WT.Slash(msg)
     local loc = L()
     local trimmed = tostring(msg or ""):match("^%s*(.-)%s*$")
     local low = WT.TextSearch.Lower(trimmed)
+    local command, option = low:match("^(%S+)%s*(.*)$")
+    local chain = WT.RouteChain
     if trimmed == "" then
         UI.Toggle(true)
     elseif low == "hide" or low == "скрыть" then
@@ -1839,6 +1879,20 @@ function WT.Slash(msg)
         WT.Print(loc.HELP_LINE2)
         WT.Print(loc.HELP_LINE3)
         WT.Print(loc.HELP_LINE4)
+        WT.Print(loc.HELP_LINE5)
+        WT.Print(loc.HELP_LINE6)
+    elseif command == "line" or command == "линия" then
+        return lineCommand(option)
+    elseif low == "next" or low == "далее" then
+        return chain.Next(true)
+    elseif low == "prev" or low == "назад" then
+        return chain.Prev()
+    elseif low == "list" or low == "очередь" then
+        local lines = chain.StatusLines()
+        for i = 1, #lines do WT.Print(lines[i]) end
+        return lines
+    elseif command == "plan" or command == "chain" or command == "план" or command == "очередь" then
+        return chain.StartChain(trimmed)
     elseif low == "mini" or low == "мини" then
         return UI.SetMiniMode(not (UI.mini and UI.mini:IsShown()))
     elseif low == "export" or low == "экспорт" then
@@ -1859,6 +1913,8 @@ function WT.Slash(msg)
     elseif low == "scale" or low == "масштаб" or string.match(low, "^scale%s") or string.match(low, "^масштаб%s") then
         return UI.SetButtonScale(string.match(low, "(%d+)"))
     else
+        if chain.ParseChain(trimmed) then return chain.StartChain(trimmed) end
+        chain.Clear()
         local res = WT.Engine.Query(trimmed)
         printResult(res)
         after(res)
@@ -1917,6 +1973,7 @@ local questThrottle = 0
 loader:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         local db = DB()
+        WT.MinimapLine.Init()
         UI.CreateFloatingButton()
         if db.miniMode then UI.SetMiniMode(true) end
         if C_Timer and C_Timer.After then
@@ -1938,7 +1995,11 @@ loader:SetScript("OnEvent", function(_, event)
             WT.PrintPrerequisites()
         end
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
-        WT.OnZoneEvent()
+        if event == "PLAYER_ENTERING_WORLD" then WT.MinimapLine.Init() end
+        local advanced = WT.OnZoneEvent()
+        if event == "PLAYER_ENTERING_WORLD" and not advanced and WT.TomTomBridge.currentRoute then
+            updateMinimapRoute(WT.TomTomBridge.currentRoute)
+        end
         if (event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA") and C_Timer and C_Timer.After then
             C_Timer.After(0.5, WT.OnZoneEvent)
         end

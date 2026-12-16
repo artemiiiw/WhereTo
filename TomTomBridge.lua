@@ -18,6 +18,7 @@ TB.DISTANCE = 15
 TB.activeOurUids = {}
 TB.currentRoute = nil
 TB.listeners = {}
+local arriveListeners = {}
 
 local function msg(text)
     if WT.Print then WT.Print(text) elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(text) end
@@ -81,7 +82,7 @@ local function placeWaypoint(step, crazy, index)
                 local orig = cbs.distance[arriveDist]
                 cbs.distance[arriveDist] = function(event, uid, range, distance, lastdistance, ...)
                     if orig then pcall(orig, event, uid, range, distance, lastdistance, ...) end
-                    if lastdistance == nil then return end
+                    if lastdistance == nil or TB.currentRoute ~= r then return end
                     if type(UnitOnTaxi) == "function" and UnitOnTaxi("player") then return end
                     TB.OnArrive(index)
                 end
@@ -111,6 +112,7 @@ local function notify()
     for i = 1, #TB.listeners do pcall(TB.listeners[i], TB.currentRoute) end
 end
 function TB.AddListener(fn) TB.listeners[#TB.listeners + 1] = fn end
+function TB.AddArriveListener(fn) arriveListeners[#arriveListeners + 1] = fn end
 
 local function save()
     local d = db()
@@ -219,7 +221,12 @@ function TB.OnArrive(index)
     end
     local af = (WT.L and WT.L.ARRIVED_FMT) or "Ты на месте: %s"
     msg("|cFF33FF66" .. (WT.ICON_TEXT or "") .. " " .. string.format(af, tostring(r.steps[r.activeIndex].title)) .. "|r")
-    return false
+    local handled = false
+    for i = 1, #arriveListeners do
+        local ok, result = pcall(arriveListeners[i], r)
+        if ok and result then handled = true end
+    end
+    return handled
 end
 
 function TB.ClearRoute()
