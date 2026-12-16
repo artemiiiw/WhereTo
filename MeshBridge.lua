@@ -88,11 +88,22 @@ end
 
 local function getBounds(mapID)
     local bounds = zoneBounds[mapID]
-    if bounds then return bounds end
+    if bounds ~= nil then return bounds end
     local c, top, left = nativeMapToWorld(mapID, 0, 0)
     if not c then return nil end
     local otherC, bottom, right = nativeMapToWorld(mapID, 100, 100)
-    if c ~= otherC or top == bottom or left == right then return nil end
+    if not otherC then return nil end
+    local centerC, centerX, centerY = nativeMapToWorld(mapID, 50, 50)
+    if not centerC then return nil end
+
+    -- Allow for rounding in the native world coordinates.
+    local tolerance = 0.01
+    if c ~= otherC or c ~= centerC or top == bottom or left == right
+        or math.abs(top + (bottom - top) / 2 - centerX) > tolerance
+        or math.abs(left + (right - left) / 2 - centerY) > tolerance then
+        zoneBounds[mapID] = false
+        return false
+    end
     bounds = { c = c, top = top, left = left, bottom = bottom, right = right }
     zoneBounds[mapID] = bounds
     return bounds
@@ -107,7 +118,7 @@ function MB.MapToWorld(uiMapID, xPct, yPct)
             bounds.left + (bounds.right - bounds.left) * (xPct / 100)
     end
     local c, x, y = nativeMapToWorld(uiMapID, xPct, yPct)
-    if c then getBounds(uiMapID) end
+    if c and bounds == nil then getBounds(uiMapID) end
     return c, x, y
 end
 
@@ -148,7 +159,7 @@ end
 function MB.GetPlayerWorldPos()
     local u1, u2, z, instanceID = safeCall(_G.UnitPosition, "player")
     local hasUnitXY = isNumber(u1) and isNumber(u2)
-    if not isNumber(z) then z = nil end
+    if not isNumber(z) or z == 0 then z = nil end
     if hasUnitXY and isNumber(instanceID) then
         local swap = axisSwapped[instanceID]
         if swap == true then return instanceID, u2, u1, z end
@@ -170,11 +181,10 @@ function MB.GetPlayerWorldPos()
     if instanceID == c or instanceID == nil then
         local swap = axisSwapped[c]
         if swap == nil then
-            local direct = distanceSquared(u1, u2, wx, wy)
-            local reversed = distanceSquared(u2, u1, wx, wy)
-            -- Calibrate only when the samples agree and distinguish the two axes.
-            if direct ~= reversed and math.min(direct, reversed) <= 10 * 10 then
-                swap = reversed < direct
+            local directMatches = distanceSquared(u1, u2, wx, wy) <= 10 * 10
+            local reversedMatches = distanceSquared(u2, u1, wx, wy) <= 10 * 10
+            if directMatches ~= reversedMatches then
+                swap = reversedMatches
                 axisSwapped[c] = swap
             end
         end
