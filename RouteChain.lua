@@ -11,6 +11,14 @@ ns.RouteChain = RC
 local SLASH_COMMANDS = { ["/kuda"] = true, ["/куда"] = true, ["/wt"] = true, ["/whereto"] = true }
 local CHAIN_COMMANDS = { plan = true, chain = true, ["план"] = true, ["очередь"] = true }
 local WAY_COORDS = "([%d.]+)[%s,]+([%d.]+)(.*)$"
+local taskRoute
+
+local function clearTaskRoute()
+    if taskRoute then
+        taskRoute.steps[#taskRoute.steps].routeChainIndex = nil
+        taskRoute = nil
+    end
+end
 
 local function localized(ru, en)
     if WT.isRU == false then return en end
@@ -50,16 +58,16 @@ local function parseItem(raw)
     if not x then x, y, tail = raw:match("^" .. WAY_COORDS) end
     if not x then place, x, y, tail = raw:match("^(.-)[%s,]+" .. WAY_COORDS) end
     if not x or not hasLabelSeparator(tail) then
-        return { raw = raw, kind = "query", query = raw }, false
+        return { raw = raw, kind = "query", query = raw }, false, false
     end
 
     local label = trim((tail:gsub("^[%s,]+", "")))
     local waySpec = compact and wayImportSpec(mapID, x, y, label) or raw
     return { raw = raw, kind = "way", waySpec = waySpec, mapID = mapID,
-        x = x, y = y, place = place, label = label }, not compact and not place and label == ""
+        x = x, y = y, place = place, label = label }, not compact and not place and label == "", compact
 end
 
---- Return task items for an explicit plan or an implicit multi-task query.
+--- Return task items for an explicit plan, compact waypoint, or multi-task query.
 function RC.ParseChain(raw)
     if type(raw) ~= "string" then return nil end
     local spec = trim(raw)
@@ -74,22 +82,24 @@ function RC.ParseChain(raw)
     local explicit = head and CHAIN_COMMANDS[lower(head)]
     if explicit then spec = body end
 
-    local items, onlyPlainWaypoints = {}, true
+    local items, onlyPlainWaypoints, hasCompactWaypoint = {}, true, false
     local split, arrows = spec:gsub("%-%>", ";")
     local unicodeArrows
-    split, unicodeArrows = split:gsub("→", ";")
+    split, unicodeArrows = split:gsub("\226\134\146", ";")
     for part in split:gmatch("[^;]+") do
         local rawItem = trim(part)
         if rawItem ~= "" then
-            local item, plain = parseItem(rawItem)
+            local item, plain, compact = parseItem(rawItem)
             items[#items + 1] = item
             onlyPlainWaypoints = onlyPlainWaypoints and plain
+            hasCompactWaypoint = hasCompactWaypoint or compact
         end
     end
 
     -- Leave unlabelled numeric lists on the existing waypoint import path.
     if #items == 0 then return nil end
-    if explicit or (#items >= 2 and (arrows > 0 or unicodeArrows > 0 or not onlyPlainWaypoints)) then
+    if explicit or hasCompactWaypoint
+        or (#items >= 2 and (arrows > 0 or unicodeArrows > 0 or not onlyPlainWaypoints)) then
         return items
     end
     return nil
@@ -109,12 +119,15 @@ end
 
 local function placeMapID(place)
     local TS, TG = WT.TextSearch, WT.TravelGraph
+    if type(TS) ~= "table" or type(TS.Tokens) ~= "function" or type(TS.NormalizeFix) ~= "function"
+        or type(TG) ~= "table" or type(TG.MatchPlaces) ~= "function" then
+        return nil
+    end
     local match = TG.MatchPlaces(TS.Tokens(TS.NormalizeFix(place)), 1)[1]
     if match and match.score >= 2.3 then return match.place.mapID end
 end
 
-local function resolve(item)
-    local engine = WT.Engine
+local function resolve(engine, item)
     local ctx = engine.Context()
     local opts = { noArrow = true, ctx = ctx }
     if item.kind ~= "way" then return engine.Query(item.query, opts), ctx end
@@ -130,7 +143,15 @@ end
 
 local function activate(chain, index)
     local item = chain.items[index]
-    local result, ctx = resolve(item)
+    local engine, bridge = WT.Engine, WT.TomTomBridge
+    if type(engine) ~= "table" or type(engine.Context) ~= "function" or type(engine.Apply) ~= "function"
+        or type(bridge) ~= "table" or type(bridge.SetRoute) ~= "function" then
+        return false
+    end
+    local resolveItem = item.kind == "way" and "ImportWay" or "Query"
+    if type(engine[resolveItem]) ~= "function" then return false end
+
+    local result, ctx = resolve(engine, item)
     if not result or not result.ok or type(result.steps) ~= "table" or #result.steps == 0 then
         local detail = result and result.message
         chat("Не удалось открыть задачу %d/%d «%s»%s", "Could not start task %d/%d '%s'%s",
@@ -143,6 +164,7 @@ local function activate(chain, index)
         result.steps[#result.steps].title = result.title
     end
 
+    clearTaskRoute()
     chain.currentIndex = index
     item.resolvedTitle = result.title
     _G.WhereToDB = _G.WhereToDB or {}
@@ -150,7 +172,13 @@ local function activate(chain, index)
 
     -- The TomTom route listeners refresh the main window, mini tracker and minimap.
     if WT.UI then WT.UI.lastResult = result end
-    WT.Engine.Apply(result, ctx)
+    engine.Apply(result, ctx)
+    local route = bridge.currentRoute
+    if type(route) == "table" and route.steps == result.steps then
+        taskRoute = route
+        -- The bridge saves the steps and preserves the final step when migrating saved routes.
+        route.steps[#route.steps].routeChainIndex = index
+    end
     chat("Очередь задач (%d): %d/%d — %s", "Task queue (%d): %d/%d — %s",
         #chain.items, index, #chain.items, result.title or item.raw)
     return true, chain
@@ -203,7 +231,9 @@ function RC.Prev()
 end
 
 function RC.OnRouteArrived(route)
-    if not RC.IsActive() or type(route) ~= "table" or route ~= WT.TomTomBridge.currentRoute
+    local bridge = WT.TomTomBridge
+    if type(bridge) ~= "table" or not RC.IsActive() or type(route) ~= "table"
+        or route ~= taskRoute or route ~= bridge.currentRoute
         or type(route.steps) ~= "table"
         or #route.steps == 0 or route.activeIndex ~= #route.steps then
         return false
@@ -212,6 +242,7 @@ function RC.OnRouteArrived(route)
 end
 
 function RC.Clear()
+    clearTaskRoute()
     local db = _G.WhereToDB
     if not db or not db.activeChain then return end
     db.activeChain = nil
@@ -244,6 +275,23 @@ function RC.StatusLines()
         lines[i] = string.format("%s%d/%d %s", marker, i, #chain.items, item.resolvedTitle or item.raw)
     end
     return lines
+end
+
+local bridge = WT.TomTomBridge
+if type(bridge) == "table" and type(bridge.AddListener) == "function" then
+    bridge.AddListener(function(route)
+        if taskRoute then
+            if route ~= taskRoute then clearTaskRoute() end
+            return
+        end
+        -- RestoreSaved installs a new route object using the saved steps.
+        local chain = activeChain()
+        local steps = route and route.steps
+        local finalStep = steps and steps[#steps]
+        if chain and finalStep and finalStep.routeChainIndex == chain.currentIndex then
+            taskRoute = route
+        end
+    end)
 end
 
 return RC
