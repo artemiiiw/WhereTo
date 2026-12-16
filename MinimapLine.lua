@@ -16,6 +16,7 @@ local COLORS = {
     transport = { 1.00, 0.78, 0.22 },
 }
 local ARROW_RADIUS, RIM_INSET = 7, 3
+local OUTLINE_THICKNESS = 5.0
 local ADVANCE_DISTANCE_SQUARED = 55 * 55
 local UPDATE_INTERVAL = 0.05
 local EPSILON = 1e-6
@@ -34,6 +35,17 @@ local function call(fn, ...)
         if ok then return a, b, c end
     end
     return nil
+end
+
+local function invokeMethod(object, name, ...)
+    local method = object and object[name]
+    if type(method) ~= "function" then return false end
+    method(object, ...)
+    return true
+end
+
+local function tryMethod(object, name, ...)
+    return call(invokeMethod, object, name, ...)
 end
 
 local function readable(value)
@@ -108,47 +120,60 @@ function ML.Init()
 
     if not ML.overlay then
         local overlay = call(createFrame, "Frame", nil, minimap)
-        if not overlay then return false end
-        call(overlay.SetAllPoints, overlay, minimap)
-        call(overlay.SetFrameLevel, overlay, (number(call(minimap.GetFrameLevel, minimap)) or 1) + 4)
-        call(overlay.EnableMouse, overlay, false)
+        local level = (number(call(minimap.GetFrameLevel, minimap)) or 1) + 4
+        if not tryMethod(overlay, "SetAllPoints", minimap)
+            or not tryMethod(overlay, "SetFrameLevel", level)
+            or not tryMethod(overlay, "EnableMouse", false) then
+            return false
+        end
         ML.overlay = overlay
     end
 
     local driver = call(createFrame, "Frame", nil, ML.overlay)
-    if not driver or type(driver.SetScript) ~= "function" then return false end
-    call(driver.EnableMouse, driver, false)
-    driver:SetScript("OnUpdate", onUpdate)
+    if not tryMethod(driver, "EnableMouse", false)
+        or not tryMethod(driver, "SetScript", "OnUpdate", onUpdate) then
+        return false
+    end
     ML.driver = driver
     return true
+end
+
+local function hidePair(pair)
+    local outlineHidden = tryMethod(pair.outline, "Hide")
+    local coreHidden = tryMethod(pair.core, "Hide")
+    -- A nil visibility means both strokes must be hidden before reuse.
+    pair.visible = nil
+    pair.stroke = nil
+    if outlineHidden and coreHidden then
+        pair.visible = false
+        return true
+    end
+    return false
 end
 
 local function acquirePair(index)
     local pair = pool[index]
     if not pair then
-        pair = { visible = false }
+        pair = {}
         pool[index] = pair
     end
 
     local overlay = ML.overlay
     if not pair.outline then
         pair.outline = call(overlay.CreateLine, overlay, nil, "ARTWORK", nil, -1)
-        if not pair.outline then return nil end
-        pair.outline:Hide()
     end
     if not pair.core then
         pair.core = call(overlay.CreateLine, overlay, nil, "ARTWORK", nil, 0)
-        if not pair.core then return nil end
-        pair.core:Hide()
     end
+    if pair.visible == nil and not hidePair(pair) then return nil end
     return pair
 end
 
 local function placeLine(line, x1, y1, x2, y2, r, g, b, a, thickness)
-    line:SetStartPoint("CENTER", ML.overlay, x1, y1)
-    line:SetEndPoint("CENTER", ML.overlay, x2, y2)
-    line:SetColorTexture(r, g, b, a)
-    line:SetThickness(thickness)
+    return tryMethod(line, "SetStartPoint", "CENTER", ML.overlay, x1, y1)
+        and tryMethod(line, "SetEndPoint", "CENTER", ML.overlay, x2, y2)
+        and tryMethod(line, "SetColorTexture", r, g, b, a)
+        and tryMethod(line, "SetThickness", thickness)
 end
 
 local function drawSegment(stroke, x1, y1, x2, y2)
@@ -160,13 +185,15 @@ local function drawSegment(stroke, x1, y1, x2, y2)
     end
 
     local color, alpha = stroke.color, stroke.alpha
-    placeLine(pair.outline, x1, y1, x2, y2, 0.02, 0.05, 0.08, alpha, 5.0)
-    placeLine(pair.core, x1, y1, x2, y2, color[1], color[2], color[3], alpha, stroke.thickness)
-    if not pair.visible then
-        pair.outline:Show()
-        pair.core:Show()
-        pair.visible = true
+    local positioned = placeLine(pair.outline, x1, y1, x2, y2, 0.02, 0.05, 0.08, alpha, OUTLINE_THICKNESS)
+        and placeLine(pair.core, x1, y1, x2, y2, color[1], color[2], color[3], alpha, stroke.thickness)
+    if not positioned or (not pair.visible
+        and not (tryMethod(pair.outline, "Show") and tryMethod(pair.core, "Show"))) then
+        hidePair(pair)
+        drawLimit = drawnSegments
+        return
     end
+    pair.visible = true
     pair.x1, pair.y1, pair.x2, pair.y2 = x1, y1, x2, y2
     pair.stroke = stroke
     drawnSegments = index
@@ -183,8 +210,10 @@ local function clipAxis(first, last, origin, direction, extent)
     return math.max(first, a), math.min(last, b)
 end
 
-local function circleInterval(x, y, ux, uy, radius)
+local function circleInterval(x, y, ux, uy, radius, halfWidth)
     local perpendicular = x * uy - y * ux
+    -- A flat-ended stroke intersects the circle at the nearest point across its width.
+    if halfWidth then perpendicular = math.max(0, math.abs(perpendicular) - halfWidth) end
     local reachSquared = radius * radius - perpendicular * perpendicular
     if reachSquared < 0 then return nil end
     local middle = -(x * ux + y * uy)
@@ -228,7 +257,7 @@ local function drawEdge(view, stroke, phase, x, y, endX, endY)
     end
 
     if first and first < last then
-        local cutFirst, cutLast = circleInterval(x, y, ux, uy, ARROW_RADIUS)
+        local cutFirst, cutLast = circleInterval(x, y, ux, uy, ARROW_RADIUS, OUTLINE_THICKNESS / 2)
         if cutFirst and cutFirst < cutLast and cutFirst < last and cutLast > first then
             drawInterval(stroke, phase, x, y, ux, uy, first, math.min(last, cutFirst))
             drawInterval(stroke, phase, x, y, ux, uy, math.max(first, cutLast), last)
@@ -347,11 +376,7 @@ end
 
 local function hideSurplus(previousCount)
     for i = drawnSegments + 1, previousCount do
-        local pair = pool[i]
-        pair.outline:Hide()
-        pair.core:Hide()
-        pair.visible = false
-        pair.stroke = nil
+        hidePair(pool[i])
     end
 end
 
@@ -376,7 +401,7 @@ refresh = function(force)
             local dots = ML.GetStyle() == "dots"
             for i, leg in ipairs(legs) do
                 if drawnSegments >= drawLimit then break end
-                drawLeg(view, leg, i == 1, dots)
+                drawLeg(view, leg, i == 1 and not leg.later, dots)
             end
         end
     end
