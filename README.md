@@ -38,7 +38,7 @@ Standard waypoint addons drop one pin straight through mountains or tavern walls
 
 ### One-Click Travel Modes & Clean HUD
 - **`[By Ground/Ship]` vs. `[Via Flight]`:** explicit two-button selector on every cross-zone route — pick ground/ship transit or fly via your local Flight Master; the arrow waits at the Flight Master and auto-advances on landing.
-- **Compact Resizable Window + Mini-Tracker HUD (`/wt mini`):** opens compact by default (`540×372`) so Azeroth stays clearly visible around all sides, drag bottom-right corner (`460×320` up to `980×760`), collapse into a tiny running HUD, or resize the `68×20` top pill (`/wt scale 75|100|125`, `Shift + Left-Click` to move).
+- **Compact Resizable Window + Mini-Tracker HUD (`/wt mini`):** opens balanced by default (`675×465`) so Azeroth stays clearly visible around all sides, drag bottom-right corner (`460×320` up to `980×760`), collapse into a tiny running HUD, or resize the `68×20` top pill (`/wt scale 75|100|125`, `Shift + Left-Click` to move).
 
 ### Smart Bilingual Search (`enUS` & `ruRU`)
 - Handles typos, slang (`dm`, `sm`, `stv`, `org`, `if`, `sw`), Russian cases (`где починиться в стальгорне`), and accidental wrong keyboard layout (`gjxbyrf` → `починка`, `nbhbcafkm` → `тирисфаль`).

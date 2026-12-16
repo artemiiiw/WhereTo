@@ -1088,7 +1088,7 @@ test("window: open, chips, tabs, search+Enter, step arrow, alternatives, clear a
     ok(not UI.searchBox.__focus, "focus cleared after Enter")
     contains(UI.cardTitle:GetText(), "Руины Лордаэрона")
     contains(UI.cardSub:GetText(), "Маршрут: 7 шагов")
-    -- step arrow buttons (2 visible at compact default 540x372 + step paging to step 3)
+    -- step arrow buttons (4 visible at 675x465 default + step paging to step 3)
     for i = 1, UI.visibleStepSlots do ok(UI.stepRows[i]:IsShown(), "visible step row " .. i) end
     ok(UI.stepNextBtn:IsShown(), "step pager shown")
     click(UI.stepNextBtn)
@@ -1775,8 +1775,8 @@ test("v1.1.0: OS-style resizable window (UI.Relayout 460x320 / 920x700, bounds, 
     UI.Show("quests")
     UI.RunSearch("руины лордаэрона")
     eq(#UI.listRows, 22, "pool of 22 list rows")
-    eq(UI.W, 540); eq(UI.H, 372); eq(UI.visibleListSlots, 7); eq(UI.visibleStepSlots, 2)
-    eq(UI.LEFT_W, 178); eq(UI.RIGHT_W, 334)
+    eq(UI.W, 675); eq(UI.H, 465); eq(UI.visibleListSlots, 11); eq(UI.visibleStepSlots, 4)
+    eq(UI.LEFT_W, 222); eq(UI.RIGHT_W, 425)
     UI.Relayout(460, 320)
     eq(UI.frame.__w, 460); eq(UI.frame.__h, 320)
     eq(UI.LEFT_W, 164); eq(UI.RIGHT_W, 268); eq(UI.visibleListSlots, 6); eq(UI.visibleStepSlots, 2)
@@ -1805,12 +1805,12 @@ test("v1.1.0: OS-style resizable window (UI.Relayout 460x320 / 920x700, bounds, 
     _G.WhereToDB.windowSizeVersion = nil
     UI.frame = nil
     UI.Create()
-    eq(UI.W, 540); eq(UI.H, 372); eq(_G.WhereToDB.windowSizeVersion, 2)
+    eq(UI.W, 675); eq(UI.H, 465); eq(_G.WhereToDB.windowSizeVersion, 3)
     UI.Relayout(820, 620)
     AG.Slash("reset")
-    eq(UI.W, 540); eq(UI.H, 372)
+    eq(UI.W, 675); eq(UI.H, 465)
     eq(_G.WhereToDB.windowSize, nil)
-    eq(UI.visibleListSlots, 7)
+    eq(UI.visibleListSlots, 11)
 end)
 
 test("v1.1.0: Mini-Tracker HUD (UI.SetMiniMode true/false, step line, ◀ ▶ buttons, auto-update)", function()

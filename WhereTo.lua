@@ -43,7 +43,7 @@ local UI = {}
 WT.UI = UI
 
 -- OS-style resizable window: compact default so WoW world stays visible on all sides; list & step slots follow height.
-local DEFAULT_W, DEFAULT_H = 540, 372
+local DEFAULT_W, DEFAULT_H = 675, 465
 local MIN_W, MIN_H, MAX_W, MAX_H = 460, 320, 980, 760
 local LIST_POOL = 22
 UI.DEFAULT_W, UI.DEFAULT_H = DEFAULT_W, DEFAULT_H
@@ -343,10 +343,10 @@ function UI.Create()
     if UI.frame then return UI.frame end
     local loc = L()
     local db = DB()
-    if db.windowSizeVersion ~= 2 then
+    if db.windowSizeVersion ~= 3 then
         db.windowSize = nil
         db.windowPos = nil
-        db.windowSizeVersion = 2
+        db.windowSizeVersion = 3
     end
     local ws = db.windowSize
     local m = UI.ComputeLayout(type(ws) == "table" and ws.w or DEFAULT_W, type(ws) == "table" and ws.h or DEFAULT_H)
