@@ -1948,8 +1948,7 @@ local wasInInstance = false
 function WT.OnZoneEvent()
     local pos = WT.Engine.GetPlayerPos()
     local nowInInstance = (pos and pos.inInstance) and true or false
-    local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-    if type(issecretvalue) == "function" and issecretvalue(mapID) then mapID = nil end
+    local mapID = WT.Engine.GetPlayerMapID()
     local advanced = false
     if mapID then advanced = WT.TomTomBridge.OnZoneChanged(mapID) end
     if not advanced and pos and pos.mapID ~= mapID then advanced = WT.TomTomBridge.OnZoneChanged(pos.mapID) end

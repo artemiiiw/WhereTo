@@ -26,7 +26,10 @@ end
 --------------------------------------------------------------------------------
 
 local function unsecret(v)
-    if type(issecretvalue) == "function" and issecretvalue(v) then return nil end
+    if type(issecretvalue) == "function" then
+        local ok, secret = pcall(issecretvalue, v)
+        if not ok or secret then return nil end
+    end
     return v
 end
 
@@ -100,11 +103,16 @@ local function resolvePosFromZoneNames()
     return nil
 end
 
+function NE.GetPlayerMapID()
+    local mapID = safeCall(C_Map and C_Map.GetBestMapForUnit, "player")
+    if type(mapID) == "number" then return mapID end
+end
+
 --- Current player position {mapID, x, y, zoneName, stale, inInstance}.
 --- Multi-tier cascade so indoor tunnels, Deeprun Tram, dungeons, and instances NEVER fail with nil!
 function NE.GetPlayerPos()
     local TG = WT.TravelGraph
-    local mapID = C_Map and C_Map.GetBestMapForUnit and safeCall(C_Map.GetBestMapForUnit, "player")
+    local mapID = NE.GetPlayerMapID()
     local x, y
     if mapID and C_Map and C_Map.GetPlayerMapPosition then
         x, y = extractXY(safeCall(C_Map.GetPlayerMapPosition, mapID, "player"))
@@ -668,6 +676,22 @@ local function placeResultWithAlts(matches, ctx, originNote)
     return res
 end
 
+local function npcResultWithAlts(found, ctx)
+    local best = found[1]
+    local title = tostring(best.label)
+    if best.sub and best.sub ~= "" then title = title .. " <" .. best.sub .. ">" end
+    local res = NE.RouteToPointResult(best, title, ctx, "npc")
+    res.alternatives = {}
+    local pool = {}
+    for i = 1, math.min(#found, 4) do pool[i] = found[i] end
+    for i = 2, #pool do
+        res.alternatives[#res.alternatives + 1] = { label = tostring(pool[i].label), point = pool[i], pool = pool }
+    end
+    if best.friendly == false then res.notes[#res.notes + 1] = (WT.L and WT.L.NOTE_HOSTILE_NPC) or "Враждебный NPC." end
+    if (best.spawnCount or 1) > 1 then res.notes[#res.notes + 1] = fmt((WT.L and WT.L.NOTE_SPAWNS_FMT) or "Точек появления: %d", best.spawnCount) end
+    return res
+end
+
 --- Evaluate one normalized candidate string. Returns result, confidence score.
 local function evaluate(norm, ctx)
     local TS, TG, SF = WT.TextSearch, WT.TravelGraph, WT.ServiceFinder
@@ -705,6 +729,11 @@ local function evaluate(norm, ctx)
 
     -- 2) service intent (optionally restricted to a named zone/city)
     if parsed.intent then
+        -- A service keyword can also be part of an NPC's name.
+        if #parsed.tokens > 1 and SF.HasDB() then
+            local found = SF.FindByName(parsed.tokens, ctx, 5, true)
+            if #found > 0 then return npcResultWithAlts(found, ctx), 10 end
+        end
         local extra = {}
         for k, v in pairs(parsed.intentExtra or {}) do extra[k] = v end
         if topPlace and topPlace.score >= 2.3 and (topPlace.place.kind == "city" or topPlace.place.kind == "zone" or topPlace.place.kind == "hub" or topPlace.place.kind == "district") then
@@ -726,19 +755,7 @@ local function evaluate(norm, ctx)
     if #parsed.destTokens > 0 and SF.HasDB() then
         local found = SF.FindByName(parsed.destTokens, ctx, 5)
         if #found > 0 then
-            local best = found[1]
-            local title = tostring(best.label)
-            if best.sub and best.sub ~= "" then title = title .. " <" .. best.sub .. ">" end
-            local res = NE.RouteToPointResult(best, title, ctx, "npc")
-            res.alternatives = {}
-            local pool = {}
-            for i = 1, math.min(#found, 4) do pool[i] = found[i] end
-            for i = 2, #pool do
-                res.alternatives[#res.alternatives + 1] = { label = tostring(pool[i].label), point = pool[i], pool = pool }
-            end
-            if best.friendly == false then res.notes[#res.notes + 1] = (WT.L and WT.L.NOTE_HOSTILE_NPC) or "Враждебный NPC." end
-            if (best.spawnCount or 1) > 1 then res.notes[#res.notes + 1] = fmt((WT.L and WT.L.NOTE_SPAWNS_FMT) or "Точек появления: %d", best.spawnCount) end
-            return res, 2 + (best.score or 0) * 0.5
+            return npcResultWithAlts(found, ctx), 2 + (found[1].score or 0) * 0.5
         end
     end
     if topPlace then return placeResultWithAlts(placeMatches, ctx, originNote), 1 + topPlace.score end

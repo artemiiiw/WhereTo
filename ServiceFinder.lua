@@ -489,11 +489,8 @@ end
 -- NPC / object by name
 --------------------------------------------------------------------------------
 
---- Fuzzy name search. Friendly NPCs preferred; hostile allowed (mobs, bosses).
-function SF.FindByName(tokens, ctx, limit)
-    SF.EnsureIndex()
+local function fuzzyNameMatches(tokens)
     local TS = WT.TextSearch
-    if not tokens or #tokens == 0 then return {} end
     local scored = {}
     -- UTF-8 safe head + tail 2-char probes (so a typo in either half of an NPC name still hits!)
     local probes = {}
@@ -540,6 +537,26 @@ function SF.FindByName(tokens, ctx, limit)
     if #scored == 0 then
         scan(SF.index.nameIds, SF.index.nameNorms, "npc", true)
         scan(SF.index.objIds, SF.index.objNorms, "object", true)
+    end
+    return scored
+end
+
+--- Search names. Exact mode compares the whole normalized name and only searches NPCs.
+function SF.FindByName(tokens, ctx, limit, exactNpcOnly)
+    SF.EnsureIndex()
+    if not tokens or #tokens == 0 then return {} end
+    local scored
+    if exactNpcOnly then
+        scored = {}
+        local name = WT.TextSearch.Fold(table.concat(tokens, " "))
+        local index = SF.index
+        for i = 1, #index.nameIds do
+            if index.nameNorms[i] == name then
+                scored[#scored + 1] = { id = index.nameIds[i], kind = "npc", score = 5, n = name }
+            end
+        end
+    else
+        scored = fuzzyNameMatches(tokens)
     end
     table.sort(scored, function(a, b)
         if a.score ~= b.score then return a.score > b.score end
