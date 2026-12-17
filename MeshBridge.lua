@@ -11,7 +11,7 @@ ns.MeshBridge = MB
 local triedLoad = false
 local axisSwapped = {}
 local zoneBounds = {}
-local pendingSearch
+local deferredRoute, pendingSearch
 local routeUpdated, targetZ, lastSearchOrigin, lastStrayCheck
 local revision = 0
 
@@ -258,7 +258,7 @@ local function beginRequest()
     local seq = MB.requestSeq + 1
     MB.requestSeq = seq
     local search, job = pendingSearch, MB.activeJob
-    pendingSearch, MB.activeJob = nil, nil
+    deferredRoute, pendingSearch, MB.activeJob = nil, nil, nil
     if search then
         cancelJob(search.engine, job)
         cancelJob(search.engine, search.coarse)
@@ -349,6 +349,26 @@ local function activeLeg()
     if leg and not leg.later then return leg end
 end
 
+local function updateRoute(seq, steps, index, c, x, y, z)
+    local origin = c and { c = c, x = x, y = y, z = z }
+    local data = fallbackRoute(steps, index, origin)
+    if seq ~= MB.requestSeq then return end
+    MB.currentData = data
+    local height = publicValue(steps[index] and steps[index].z)
+    targetZ = isNumber(height) and height or nil
+
+    local leg = activeLeg()
+    local walking = leg and leg.kind == "walk"
+    local restricted = walking and movementRestricted()
+    deferredRoute = (not c or restricted) and { steps = steps, index = index, waitingForPosition = not c } or nil
+    publish(data)
+    if seq ~= MB.requestSeq then return end
+
+    if walking and not restricted and MB.HasMesh(c) then
+        startSearch(seq, MB.GetEngine(), { x = x, y = y, z = z }, true)
+    end
+end
+
 function MB.RequestForRoute(route, onUpdated)
     local seq = beginRequest()
     if seq ~= MB.requestSeq then return end
@@ -359,21 +379,16 @@ function MB.RequestForRoute(route, onUpdated)
         publish(nil)
         return
     end
+    updateRoute(seq, steps, route.activeIndex or 1, MB.GetPlayerWorldPos())
+end
 
-    local index = route.activeIndex or 1
+function MB.RetryDeferredRoute()
+    local route = deferredRoute
+    if not route or (not route.waitingForPosition and movementRestricted()) then return end
+    local seq = MB.requestSeq
     local c, x, y, z = MB.GetPlayerWorldPos()
-    local origin = c and { c = c, x = x, y = y, z = z }
-    local data = fallbackRoute(steps, index, origin)
-    if seq ~= MB.requestSeq then return end
-    MB.currentData = data
-    local height = publicValue(steps[index] and steps[index].z)
-    targetZ = isNumber(height) and height or nil
-    publish(data)
-    if seq ~= MB.requestSeq then return end
-
-    local leg = activeLeg()
-    if leg and leg.kind == "walk" and not movementRestricted() and MB.HasMesh(c) then
-        startSearch(seq, MB.GetEngine(), { x = x, y = y, z = z }, true)
+    if c and deferredRoute == route then
+        updateRoute(seq, route.steps, route.index, c, x, y, z)
     end
 end
 

@@ -19,6 +19,7 @@ TB.activeOurUids = {}
 TB.currentRoute = nil
 TB.listeners = {}
 local arriveListeners = {}
+local activePinToken
 
 local function msg(text)
     if WT.Print then WT.Print(text) elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(text) end
@@ -36,6 +37,7 @@ end
 
 --- Remove every TomTom waypoint we created (never touches the user's own pins).
 function TB.ClearOurWaypoints()
+    activePinToken = nil
     local T = _G.TomTom
     if T and T.RemoveWaypoint then
         for i = #TB.activeOurUids, 1, -1 do
@@ -70,6 +72,7 @@ local function placeWaypoint(step, crazy, index)
     local clearDist = lockOnDock and 0 or arriveDist
     if TB.HasTomTom() then
         local T = _G.TomTom
+        local token = {}
         local opts = {
             title = title, persistent = false, minimap = true, world = true, crazy = crazy and true or false,
             cleardistance = clearDist, arrivaldistance = arriveDist, from = TB.FROM, silent = true,
@@ -81,8 +84,9 @@ local function placeWaypoint(step, crazy, index)
                 cbs.distance = cbs.distance or {}
                 local orig = cbs.distance[arriveDist]
                 cbs.distance[arriveDist] = function(event, uid, range, distance, lastdistance, ...)
+                    if activePinToken ~= token then return end
                     if orig then pcall(orig, event, uid, range, distance, lastdistance, ...) end
-                    if lastdistance == nil or TB.currentRoute ~= r then return end
+                    if activePinToken ~= token or lastdistance == nil or TB.currentRoute ~= r then return end
                     if type(UnitOnTaxi) == "function" and UnitOnTaxi("player") then return end
                     TB.OnArrive(index)
                 end
@@ -92,7 +96,10 @@ local function placeWaypoint(step, crazy, index)
         local ok, uid = pcall(T.AddWaypoint, T, step.mapID, step.x / 100, step.y / 100, opts)
         if ok and uid then
             TB.activeOurUids[#TB.activeOurUids + 1] = uid
-            if crazy and T.SetCrazyArrow then pcall(T.SetCrazyArrow, T, uid, arriveDist, title) end
+            if crazy then
+                activePinToken = token
+                if T.SetCrazyArrow then pcall(T.SetCrazyArrow, T, uid, arriveDist, title) end
+            end
             return uid
         end
         return nil

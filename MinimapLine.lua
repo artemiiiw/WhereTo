@@ -105,9 +105,13 @@ function ML.GetViewRadius()
 end
 
 local function onUpdate(_, delta)
-    if not routeData or not ML.IsEnabled() then return end
+    if not routeData then return end
     elapsed = elapsed + delta
-    if elapsed >= UPDATE_INTERVAL then refresh(true, true) end
+    if elapsed >= UPDATE_INTERVAL then
+        elapsed = 0
+        WT.MeshBridge.RetryDeferredRoute()
+        if ML.IsEnabled() then refresh(true, true) end
+    end
 end
 
 function ML.Init()

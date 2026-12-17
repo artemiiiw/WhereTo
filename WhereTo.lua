@@ -1968,6 +1968,7 @@ loader:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 loader:RegisterEvent("ZONE_CHANGED")
 loader:RegisterEvent("ZONE_CHANGED_INDOORS")
 loader:RegisterEvent("QUEST_LOG_UPDATE")
+loader:RegisterEvent("PLAYER_REGEN_ENABLED")
 local questThrottle = 0
 loader:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
@@ -2002,6 +2003,8 @@ loader:SetScript("OnEvent", function(_, event)
         if (event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA") and C_Timer and C_Timer.After then
             C_Timer.After(0.5, WT.OnZoneEvent)
         end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        WT.MeshBridge.RetryDeferredRoute()
     elseif event == "QUEST_LOG_UPDATE" then
         local now = (GetTime and GetTime()) or 0
         if now - questThrottle > 1 and UI.frame and UI.frame:IsShown() and UI.tab == "quests" then
