@@ -59,7 +59,7 @@ local RU = {
     HELP_LINE5 = "/kuda линия [вкл|выкл|линия|точки] — маршрут на миникарте",
     HELP_LINE6 = "/kuda план Задача 1 -> Задача 2 • /kuda далее | назад | очередь — управление задачами",
     LINE_USAGE = "/kuda линия [вкл|выкл|линия|точки]",
-    LINE_STATUS_FMT = "Маршрут на миникарте: %s (%s).",
+    LINE_STATUS_FMT = "Маршрут на миникарте: %s (%s, сетка: %s).",
     LINE_ON = "включён",
     LINE_OFF = "выключен",
     LINE_SOLID = "линия",
@@ -115,6 +115,8 @@ local RU = {
     PREREQ_TT_MISS = "  |cFFFFAA00[НЕТ]|r TomTom — не найден! Используется штатная метка карты Blizzard (для 3D-стрелки установи TomTom)",
     PREREQ_Q_OK = "  |cFF33FF66[OK]|r Questie — подключён",
     PREREQ_Q_OPT = "  |cFFAAAAAA[Инфо]|r Questie — не загружен (встроенная таблица 1066 зон WhereTo активна)",
+    PREREQ_MESH_OK_FMT = "  |cFF33FF66[OK]|r Сетка рельефа — %s (линия миникарты в обход скал и стен активна)",
+    PREREQ_MESH_OPT = "  |cFFAAAAAA[Инфо]|r Сетка рельефа — не установлена (линия идёт по точкам; поставь WhereTo_Mesh или Polestar_Nav)",
     PREREQ_BADGE_OK = "|cFF33FF66QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t • TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t|r",
     -- v1.1.2: explicit 2-button route mode selector (never a 2-state toggle)
     BTN_FLIGHT_ON = "Через полётку",
@@ -228,7 +230,7 @@ local EN = {
     HELP_LINE5 = "/kuda line [on|off|solid|dots] — minimap route line",
     HELP_LINE6 = "/kuda plan Task 1 -> Task 2 • /kuda next | prev | list — queue controls",
     LINE_USAGE = "/kuda line [on|off|solid|dots]",
-    LINE_STATUS_FMT = "Minimap route line: %s (%s).",
+    LINE_STATUS_FMT = "Minimap route line: %s (%s, mesh: %s).",
     LINE_ON = "on",
     LINE_OFF = "off",
     LINE_SOLID = "solid",
@@ -284,6 +286,8 @@ local EN = {
     PREREQ_TT_MISS = "  |cFFFFAA00[MISSING]|r TomTom — not loaded! Using Blizzard map waypoint fallback (install TomTom for 3D arrow)",
     PREREQ_Q_OK = "  |cFF33FF66[OK]|r Questie — loaded",
     PREREQ_Q_OPT = "  |cFFAAAAAA[Info]|r Questie — not loaded (WhereTo built-in 1,066-area table active)",
+    PREREQ_MESH_OK_FMT = "  |cFF33FF66[OK]|r Terrain mesh — %s (obstacle-avoiding minimap path active)",
+    PREREQ_MESH_OPT = "  |cFFAAAAAA[Info]|r Terrain mesh — not installed (drawing waypoint polyline; install WhereTo_Mesh or Polestar_Nav)",
     PREREQ_BADGE_OK = "|cFF33FF66QuestieDB |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t • TomTom |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t|r",
     -- v1.1.2: explicit 2-button route mode selector (never a 2-state toggle)
     BTN_FLIGHT_ON = "Via Flight",
@@ -378,6 +382,8 @@ function WT.CheckPrerequisites()
     local hasTomTom = type(_G.TomTom) == "table" and type(_G.TomTom.AddWaypoint) == "function"
     local hasQuestie = type(_G.QuestieLoader) == "table"
     local hasBlizzWay = type(_G.C_Map) == "table" and type(_G.C_Map.SetUserWaypoint) == "function"
+    local mb = WT.MeshBridge
+    local meshProvider = (mb and type(mb.GetProviderName) == "function") and mb.GetProviderName() or "TravelGraph"
     local L = WT.L
     local badge
     if hasQuestieDB and hasTomTom then
@@ -394,6 +400,7 @@ function WT.CheckPrerequisites()
         tomTom = hasTomTom,
         questie = hasQuestie,
         blizzardWaypoint = hasBlizzWay,
+        meshProvider = meshProvider,
         allOptimal = hasQuestieDB and hasTomTom,
         badge = badge,
         lines = {
@@ -401,6 +408,7 @@ function WT.CheckPrerequisites()
             hasQuestieDB and L.PREREQ_QDB_OK or L.PREREQ_QDB_MISS,
             hasTomTom and L.PREREQ_TT_OK or L.PREREQ_TT_MISS,
             hasQuestie and L.PREREQ_Q_OK or L.PREREQ_Q_OPT,
+            meshProvider ~= "TravelGraph" and string.format(L.PREREQ_MESH_OK_FMT, tostring(meshProvider)) or L.PREREQ_MESH_OPT,
         },
     }
 end

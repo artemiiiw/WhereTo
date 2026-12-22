@@ -14,4 +14,14 @@
             WhereTo.ClearArrow()
         end
     </Binding>
+    <Binding name="WHERETO_SCOUT_TARGET" category="WhereTo">
+        if WhereTo and WhereTo.QuestScout then
+            WhereTo.QuestScout.ShowForTarget()
+        end
+    </Binding>
+    <Binding name="WHERETO_SCOUT_AREA" category="WhereTo">
+        if WhereTo and WhereTo.QuestScout then
+            WhereTo.QuestScout.ShowAnalyze()
+        end
+    </Binding>
 </Bindings>

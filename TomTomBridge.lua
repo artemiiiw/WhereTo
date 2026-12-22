@@ -121,10 +121,18 @@ end
 function TB.AddListener(fn) TB.listeners[#TB.listeners + 1] = fn end
 function TB.AddArriveListener(fn) arriveListeners[#arriveListeners + 1] = fn end
 
+local function nowSec()
+    if type(time) == "function" then return time() end
+    return (os and os.time and os.time()) or 0
+end
+--- Saved routes older than this are dropped on login instead of resurrecting a stale arrow
+--- that fights with the guide arrow (Polestar) — e.g. an old "Починка" target in another zone.
+TB.RESTORE_MAX_AGE = 30 * 60
+
 local function save()
     local d = db()
     if TB.currentRoute then
-        d.activeRoute = { steps = TB.currentRoute.steps, activeIndex = TB.currentRoute.activeIndex, title = TB.currentRoute.title }
+        d.activeRoute = { steps = TB.currentRoute.steps, activeIndex = TB.currentRoute.activeIndex, title = TB.currentRoute.title, savedAt = nowSec() }
     else
         d.activeRoute = nil
     end
@@ -317,6 +325,11 @@ end
 function TB.RestoreSaved(playerMapID)
     local saved = db().activeRoute
     if type(saved) ~= "table" or type(saved.steps) ~= "table" or #saved.steps == 0 then return false end
+    local age = type(saved.savedAt) == "number" and (nowSec() - saved.savedAt) or nil
+    if not age or age < 0 or age > TB.RESTORE_MAX_AGE then
+        db().activeRoute = nil
+        return false
+    end
     local idx = saved.activeIndex or 1
     local steps, newIdx, changed = migrateForeverSavedRoute(saved, playerMapID, idx)
     if changed then

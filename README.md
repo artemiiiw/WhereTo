@@ -20,6 +20,8 @@ No `/reload`, instant results (~3 ms), and **zero UI taint** (never breaks Group
 /wt via flight            -> route via your local Flight Master instead of boats/walking
 /wt 1447 11.9 77.6 Hub    -> direct route across borders to any coordinates
 /wt mini                  -> toggle the compact Mini-Tracker HUD while running
+/wt quest                 -> check which untaken quests need your targeted mob & where to pick them up
+/wt scan                  -> find all untaken quests whose targets spawn within 1000 yd
 /kuda line dots           -> set the minimap route style to breadcrumbs
 /kuda plan Sentinel Hill -> 1436:42.5,71.7 Deadmines entrance
 ```
@@ -47,6 +49,7 @@ Standard waypoint addons drop one pin straight through mountains or tavern walls
 ### Smart Bilingual Search (`enUS` & `ruRU`)
 - Handles typos, slang (`dm`, `sm`, `stv`, `org`, `if`, `sw`), Russian cases (`где починиться в стальгорне`), and accidental wrong keyboard layout (`gjxbyrf` → `починка`, `nbhbcafkm` → `тирисфаль`).
 - **Active Quest Panel:** click any quest in your log to route straight to its nearest unfinished objective or turn-in NPC.
+- **Quest Scout & Mob Tooltip Hints (`v1.2.0`):** hover a mob out of combat to see a one-line tooltip hint if it belongs to an untaken quest (with distance to the quest giver); run `/wt quest` (`/kuda квест`) on a targeted mob to inspect all quests needing it and click `[Route]` or `[Queue]` (`giver -> objective -> turn-in`), or press **`[Scan]`** (`/wt scan`, `/kuda анализ`) to list untaken quests whose targets spawn within `1000 yd`.
 
 ---
 
@@ -56,7 +59,7 @@ Standard waypoint addons drop one pin straight through mountains or tavern walls
 
 1. **[TomTom](https://www.curseforge.com/wow/addons/tomtom)** *(Recommended)* — floating 3D **CrazyArrow** and multi-step waypoint auto-advance.
 2. **[Questie](https://www.curseforge.com/wow/addons/questie) + `QuestieDB`** *(Recommended)* — 15,500+ NPC & quest spawn database for nearest repair, trainers, battlemasters, NPC name search, and quest routing.
-3. **`Polestar_Nav` or `Shortest Path Forever`** *(Optional)* — supplies the terrain mesh for walking routes when installed separately.
+3. **`WhereTo_Mesh`** *(Optional — `39.56 MB` standalone companion)*, **`Polestar_Nav`**, or **`Shortest Path Forever`** — supplies the 4.17-yard terrain mesh for obstacle-avoiding minimap walking routes (`WhereTo` auto-detects whichever is installed with zero RAM duplication).
 
 Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup status.
 
@@ -69,6 +72,8 @@ Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup s
 | `/wt` · `/whereto` · `/kuda` · `/куда` | Open / close the **WhereTo** GPS window |
 | `/wt <destination>` or `/kuda <куда>` | Plot route & set arrow immediately (e.g. `/wt repair`, `/wt battlemaster`, `/kuda починка`) |
 | `/wt <mapID or Zone> <x> <y> [Title]` | Route across zones directly to coordinates (`/wt 1447 11.9 77.6 Talrendis`) |
+| `/wt quest` / `/kuda квест` | Inspect targeted mob/object: which quests need it, who gives them, distance & 1-click route/queue |
+| `/wt scan [yards]` / `/kuda анализ [м]` | Scan `QuestieDB` spawns within `1000 yd` (default) for untaken nearby quests |
 | `/wtway ...` / `/kudaway ...` | Set a multi-step coordinate chain separated by `;` |
 | `/kuda line [on\|off\|solid\|dots]` | Toggle the minimap route line or set its visibility or style |
 | `/kuda plan <tasks>` / `/kuda chain <tasks>` | Start a task queue, for example `/kuda plan Sentinel Hill -> 1436:42.5,71.7 Deadmines entrance` |
@@ -77,21 +82,22 @@ Run **`/wt check`** (or **`/kuda check`**) in-game at any time to verify setup s
 | `/wt scale 75\|100\|125` | Resize the top HUD button (`Shift + Left-Click` to drag) |
 | `/wt export` / `/wt import <text>` | Export or import custom in-game entrance & spot refinements |
 | `/wt clear` / `/kuda сброс` | Clear the active route, arrow, and task queue |
-| `/wt check` / `/kuda статус` | Run diagnostics for `QuestieDB` and `TomTom` |
+| `/wt check` / `/kuda статус` | Run diagnostics for `QuestieDB`, `TomTom` & active terrain mesh (`WhereTo_Mesh` / `Polestar_Nav`) |
 | `/wt hide` / `show` / `reset` | Hide, show, or reset the floating button position |
 
 ---
 
 ## 🇷🇺 На русском
 
-**WhereTo («Куда идти», v1.1.3)** — внутриигровой GPS-навигатор для **WoW Forever (`1.60.1`)** и Classic Era без `/reload` и без единого конфликта с Поиском группы.
+**WhereTo («Куда идти», v1.2.0)** — внутриигровой GPS-навигатор для **WoW Forever (`1.60.1`)** и Classic Era без `/reload` и без единого конфликта с Поиском группы.
 
 - Пишите прямо в чат: `/kuda починка`, `/kuda поле боя`, `/kuda тренер разбойников`, `/kuda мёртвые копи`, `/kuda застава талрендис` или `/kuda 1447 11.9 77.6` — стрелка TomTom поведёт через корабли, поезда, дирижабли, полётки и входы в пещеры/подвалы.
 - **Исправлены сдвинутые карты WoW Forever:** Главные ворота, порт и Крепость Штормграда (военачальники БГ), Приозерье в Красногорье, пещеры Мулгора и ВЧЗ, лифты Подгорода, туннель Дун Алгаза, Даларан, входы в Огненную Пропасть и Марадон.
 - **Умный поиск:** понимает опечатки, падежи, сленг (`бг`, `мк`, `огримар`) и неверную раскладку (`gjxbyrf` → `починка`).
 - **Удобный интерфейс:** явные кнопки режима маршрута **`[Своим ходом]`** / **`[Через полётку]`**, **`[Мини]`**-трекер, изменение размера окна за правый нижний угол, уточнения точек в 1 клик (**`[Вход здесь]`**, **`[Это здесь]`**, `/kuda export`).
-- **Маршрут на миникарте** можно включить командой `/kuda линия вкл` или выключить командой `/kuda линия выкл`. Вид маршрута меняют `/kuda линия линия` и `/kuda линия точки`.
+- **Маршрут на миникарте** автоматически рисует линию в обход скал, стен и каналов Штормграда (подхватывает облегчённый автономный пакет **`WhereTo_Mesh`**, либо **`Polestar_Nav`** / **`Shortest Path Forever`**, а без сетки соединяет путевые точки). Переключение: `/kuda линия вкл|выкл|линия|точки`.
 - Для запуска **очереди задач** введите `/kuda план Гриан Камнегрив -> Кузнец Аргус`. Команды `/kuda далее`, `/kuda назад` и `/kuda очередь` управляют очередью.
+- **Разведка квестов (`v1.2.0`):** наведите мышь на моба вне боя — в тултипе появится подсказка, для какого невзятого квеста он нужен и сколько метров до квестодателя; выделите моба и введите `/kuda квест` (статус преквестов, кто выдаёт, время пешком и кнопки `[Маршрут]` / `[В очередь]`), либо нажмите **`[Анализ]`** (`/kuda анализ`) для поиска всех невзятых квестов с целями в радиусе 1 км.
 - **Проверка готовности в игре:** `/kuda check`.
 
 ---

@@ -37,24 +37,59 @@ local function isNumber(value)
 end
 
 local function installedEngine()
-    if type(_G.Polestar_NavEngine) == "table" then return _G.Polestar_NavEngine end
-    if type(_G.ShortestPathForever_NavEngine) == "table" then return _G.ShortestPathForever_NavEngine end
+    if type(_G.WhereTo_NavEngine) == "table" then return _G.WhereTo_NavEngine, "WhereTo_Mesh" end
+    if type(_G.Polestar_NavEngine) == "table" then return _G.Polestar_NavEngine, "Polestar_Nav" end
+    if type(_G.ShortestPathForever_NavEngine) == "table" then return _G.ShortestPathForever_NavEngine, "ShortestPathForever" end
+    return nil, "TravelGraph"
 end
 
 function MB.GetEngine()
-    local engine = installedEngine()
-    if engine or triedLoad then return engine end
+    local engine, provider = installedEngine()
+    if engine then return engine, provider end
+    if triedLoad then return nil, "TravelGraph" end
+    if type(_G.InCombatLockdown) == "function" and safeCall(_G.InCombatLockdown) then
+        return nil, "TravelGraph"
+    end
     triedLoad = true
     local addons = _G.C_AddOns
     if addons and type(addons.LoadAddOn) == "function" then
-        pcall(addons.LoadAddOn, "Polestar_Nav")
-        engine = installedEngine()
-        if not engine then
-            pcall(addons.LoadAddOn, "ShortestPathForever")
-            engine = installedEngine()
+        local order = type(_G.Polestar) == "table"
+            and { "Polestar_Nav", "WhereTo_Mesh", "ShortestPathForever" }
+            or { "WhereTo_Mesh", "Polestar_Nav", "ShortestPathForever" }
+        for i = 1, #order do
+            pcall(addons.LoadAddOn, order[i])
+            engine, provider = installedEngine()
+            if engine then return engine, provider end
         end
     end
-    return engine
+    return nil, "TravelGraph"
+end
+
+function MB.GetProviderName()
+    local _, provider = installedEngine()
+    if provider ~= "TravelGraph" then return provider end
+    if not triedLoad and not (type(_G.InCombatLockdown) == "function" and safeCall(_G.InCombatLockdown)) then
+        _, provider = MB.GetEngine()
+    end
+    return provider
+end
+
+function MB.ResetEngine()
+    if MB.activeJob or pendingSearch then
+        MB.requestSeq = MB.requestSeq + 1
+        local search, job = pendingSearch, MB.activeJob
+        deferredRoute, pendingSearch, MB.activeJob = nil, nil, nil
+        if search and search.engine then
+            if job and type(search.engine.Cancel) == "function" then pcall(search.engine.Cancel, job) end
+            if search.coarse and type(search.engine.Cancel) == "function" then pcall(search.engine.Cancel, search.coarse) end
+        end
+    else
+        deferredRoute = nil
+    end
+    MB.currentData = nil
+    triedLoad = false
+    axisSwapped = {}
+    zoneBounds = {}
 end
 
 function MB.HasMesh(continentID)

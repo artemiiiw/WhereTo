@@ -406,7 +406,7 @@ test(".toc files synchronized, headers present, all .lua listed in load order", 
     for line in first:gmatch("[^\r\n]+") do
         if line:match("%.lua$") then tocOrder[#tocOrder + 1] = line end
     end
-    local expect = { "Locale.lua", "TextSearch.lua", "TravelGraph.lua", "OverridesDB.lua", "ServiceFinder.lua", "TomTomBridge.lua", "NavigatorEngine.lua", "WhereTo.lua" }
+    local expect = { "Locale.lua", "TextSearch.lua", "TravelGraph.lua", "OverridesDB.lua", "ServiceFinder.lua", "TomTomBridge.lua", "NavigatorEngine.lua", "MeshBridge.lua", "MinimapLine.lua", "RouteChain.lua", "QuestScout.lua", "WhereTo.lua" }
     eq(#tocOrder, #expect, "toc lua count")
     for i = 1, #expect do eq(tocOrder[i], expect[i], "toc order " .. i) end
     for i = 1, #luaFiles do
@@ -989,6 +989,21 @@ test("restore unfinished route after login (SavedVariables)", function()
     eq(AG.TomTomBridge.currentRoute.activeIndex, 2)
 end)
 
+test("v1.2.0+: stale saved route (>30 min or legacy without savedAt) is dropped on login, not resurrected", function()
+    setPos(1453, 50, 50, "Alliance")
+    E.Query("чертоги танов")
+    local saved = _G.WhereToDB.activeRoute
+    ok(type(saved.savedAt) == "number", "save() stamps savedAt")
+    AG.TomTomBridge.currentRoute = nil
+    saved.savedAt = os.time() - 31 * 60
+    _G.WhereToDB.activeRoute = saved
+    ok(not AG.TomTomBridge.RestoreSaved(1433), "31-min-old route not restored")
+    eq(_G.WhereToDB.activeRoute, nil, "stale route cleared from SavedVariables")
+    _G.WhereToDB.activeRoute = { title = "Карла Гренжер", activeIndex = 1, steps = { { mapID = 1453, x = 62, y = 67.8, title = "Карла Гренжер", kind = "target", final = true } } }
+    ok(not AG.TomTomBridge.RestoreSaved(1433), "legacy route without savedAt not restored")
+    eq(_G.WhereToDB.activeRoute, nil)
+end)
+
 test("/wtway backward compatibility", function()
     setPos(1438, 50, 50, "Alliance")
     resetTomTom()
@@ -1264,7 +1279,7 @@ end)
 
 
 test("rebrand cleanliness: zero Antigravity references, Media/Icon.tga present, OptionalDeps declared", function()
-    local checkFiles = { "Locale.lua", "TextSearch.lua", "TravelGraph.lua", "ServiceFinder.lua", "TomTomBridge.lua", "NavigatorEngine.lua", "WhereTo.lua" }
+    local checkFiles = { "Locale.lua", "TextSearch.lua", "TravelGraph.lua", "ServiceFinder.lua", "TomTomBridge.lua", "NavigatorEngine.lua", "MeshBridge.lua", "MinimapLine.lua", "RouteChain.lua", "QuestScout.lua", "WhereTo.lua" }
     local checkTocs = { "WhereTo.toc", "WhereTo_Forever.toc", "WhereTo_Camelot.toc", "WhereTo_Vanilla.toc" }
     for _, f in ipairs(checkFiles) do
         local s = readFile(ROOT .. "/" .. f)
@@ -1273,7 +1288,7 @@ test("rebrand cleanliness: zero Antigravity references, Media/Icon.tga present, 
     for _, toc in ipairs(checkTocs) do
         local s = readFile(ROOT .. "/" .. toc)
         ok(not s:find("Antigravity", 1, true), toc .. " still mentions Antigravity!")
-        contains(s, "OptionalDeps: TomTom, Questie, QuestieDB")
+        contains(s, "OptionalDeps: TomTom, Questie, QuestieDB, WhereTo_Mesh, Polestar_Nav, ShortestPathForever")
         contains(s, "SavedVariables: WhereToDB")
         contains(s, "IconTexture: Interface\\AddOns\\WhereTo\\Media\\Icon")
     end
@@ -1987,13 +2002,13 @@ test("v1.1.0: Midnight 16001 zero-taint static scan + strict Lua 5.1 (no \\xNN, 
     eq(type(SlashCmdList.WHERETO), "function"); eq(type(SlashCmdList.WHERETOWAY), "function")
 end)
 
-test("v1.1.1+: version 1.1.3 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance + selector highlights", function()
-    eq(AG.VERSION, "1.1.3")
+test("v1.2.0: version 1.2.0 everywhere + WoW FRIZQT font-glyph guard + Erion Shadewhisper (#4214) burrow entrance + selector highlights", function()
+    eq(AG.VERSION, "1.2.0")
     for _, t in ipairs({ "WhereTo.toc", "WhereTo_Forever.toc", "WhereTo_Camelot.toc", "WhereTo_Vanilla.toc" }) do
-        contains(readFile(ROOT .. "/" .. t), "## Version: 1.1.3")
+        contains(readFile(ROOT .. "/" .. t), "## Version: 1.2.0")
     end
     local bb = readFile(ROOT .. "/build_bundle.py")
-    contains(bb, '"OverridesDB.lua"'); contains(bb, "WhereTo-v1.1.3.zip")
+    contains(bb, '"OverridesDB.lua"'); contains(bb, '"MeshBridge.lua"'); contains(bb, '"MinimapLine.lua"'); contains(bb, '"RouteChain.lua"'); contains(bb, "WhereTo-v1.2.0.zip")
 
     -- Tab & chip active state highlights + persistent candidate pool across alternative clicks
     local UI = AG.UI
@@ -2268,6 +2283,7 @@ test("v1.1.3+: Stormwind Forever main gates [73.8,91.8], archway pre-via [65.8,7
     _G.WhereToDB.activeRoute = {
         title = "Приозерье",
         activeIndex = 1,
+        savedAt = os.time(),
         steps = {
             { mapID = 1453, x = 60.5, y = 89.5, title = "Главные ворота Штормграда -> Элвиннский лес", zoneName = "Штормград", kind = "walk", toMapID = 1429, arriveX = 32.2, arriveY = 49.6 },
             { mapID = 1429, x = 91.0, y = 72.0, title = "Переход: Красногорье", zoneName = "Элвиннский лес", kind = "walk", toMapID = 1433, arriveX = 8.0, arriveY = 72.0 },
@@ -2395,12 +2411,405 @@ test("v1.1.3+: Forever audit fixes (Mulgore/EPL caves, Stormwind Keep & Battlema
     _G.WhereToDB.preferFlight = savedPref
 end)
 
+test("v1.2.0: MeshBridge WhereTo_Mesh discovery, combat deferral, MinimapLine rotation/clipping, and RouteChain queue", function()
+    local restoreKeys = {
+        "Minimap", "C_AddOns", "WhereTo_NavEngine", "Polestar_NavEngine",
+        "ShortestPathForever_NavEngine", "Polestar", "UnitPosition",
+        "GetPlayerFacing", "GetCVar", "GetMinimapShape", "InCombatLockdown",
+        "IsIndoors", "C_Minimap", "GetWorldPosFromMapPos", "GetMapPosFromWorldPos",
+    }
+    local savedGlobals = {}
+    for _, k in ipairs(restoreKeys) do
+        if k == "GetWorldPosFromMapPos" or k == "GetMapPosFromWorldPos" then
+            savedGlobals[k] = _G.C_Map[k]
+        else
+            savedGlobals[k] = _G[k]
+        end
+    end
+    local savedArea12, savedArea40 = AREA[12], AREA[40]
+    AREA[12] = 1429
+    AREA[40] = 1436
+
+    local MB, ML, RC, TB, SF = AG.MeshBridge, AG.MinimapLine, AG.RouteChain, AG.TomTomBridge, AG.ServiceFinder
+    local function zoneWorldBounds(mapID)
+        if mapID == 1436 then -- Westfall approx bounding box (north->south, west->east)
+            return 0, -9400, 3016.67, -11733.33, -483.33
+        elseif mapID == 1429 then -- Elwynn Forest approx bounding box
+            return 0, -7939.58, 1535.42, -10254.17, -1935.42
+        elseif mapID == 1453 then -- Stormwind
+            return 0, -7995.83, 1722.92, -9154.17, -14.58
+        end
+        return nil
+    end
+
+    local _, wTop, wLeft, wBot, wRight = zoneWorldBounds(1436)
+    -- Align UnitPosition with setPos(1436, 56.0, 48.0) so C_Map and UnitPosition agree within 10 yd
+    local playerWX = wTop + (wBot - wTop) * 0.48
+    local playerWY = wLeft + (wRight - wLeft) * 0.56
+    local facing, rotate, shape, inCombat = 0, "0", "ROUND", false
+    local loadedAddOns = {}
+
+    _G.C_Map.GetWorldPosFromMapPos = function(mapID, pos)
+        local c, top, left, bottom, right = zoneWorldBounds(mapID)
+        if not c then return nil end
+        local px, py = pos:GetXY()
+        return c, vec(top + (bottom - top) * py, left + (right - left) * px)
+    end
+    _G.C_Map.GetMapPosFromWorldPos = function(c, world, targetMapID)
+        local _, top, left, bottom, right = zoneWorldBounds(targetMapID or 1436)
+        if not top then return nil end
+        local wx, wy = world:GetXY()
+        return targetMapID or 1436, vec((wy - left) / (right - left), (wx - top) / (bottom - top))
+    end
+    _G.UnitPosition = function() return playerWX, playerWY, 40, 0 end
+    _G.GetPlayerFacing = function() return facing end
+    _G.GetCVar = function(k) if k == "rotateMinimap" then return rotate end end
+    _G.GetMinimapShape = function() return shape end
+    _G.InCombatLockdown = function() return inCombat end
+    _G.IsIndoors = function() return false end
+    _G.C_Minimap = { GetViewRadius = function() return 70 end }
+
+    local function newLineObj(parent)
+        local o = { __parent = parent, __shown = false }
+        function o:SetStartPoint(rel, anchor, x, y) self.x1, self.y1 = x, y end
+        function o:SetEndPoint(rel, anchor, x, y) self.x2, self.y2 = x, y end
+        function o:SetColorTexture(r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a end
+        function o:SetThickness(t) self.t = t end
+        function o:Show() self.__shown = true end
+        function o:Hide() self.__shown = false end
+        return o
+    end
+
+    local minimap = { __w = 140, __h = 140, __zoom = 4, __children = {} }
+    function minimap:GetWidth() return self.__w end
+    function minimap:GetHeight() return self.__h end
+    function minimap:GetFrameLevel() return 2 end
+    function minimap:GetZoom() return self.__zoom end
+    _G.Minimap = minimap
+
+    local realCreateFrame = _G.CreateFrame
+    _G.CreateFrame = function(kind, name, parent, template)
+        local f = realCreateFrame(kind, name, parent, template)
+        function f:CreateLine() return newLineObj(self) end
+        function f:EnableMouse(v) self.__mouse = v end
+        function f:SetFrameLevel(l) self.__lvl = l end
+        return f
+    end
+
+    local function cleanupV120()
+        NPCS[514] = nil
+        NPCS[515] = nil
+        AREA[12] = savedArea12
+        AREA[40] = savedArea40
+        SF.ResetIndex()
+        MB.ResetEngine()
+        ML.Clear()
+        _G.CreateFrame = realCreateFrame
+        for _, k in ipairs(restoreKeys) do
+            if k == "GetWorldPosFromMapPos" or k == "GetMapPosFromWorldPos" then
+                _G.C_Map[k] = savedGlobals[k]
+            else
+                _G[k] = savedGlobals[k]
+            end
+        end
+    end
+
+    local okRun, runErr = xpcall(function()
+        -- 1. Without any mesh engine: TravelGraph fallback works and CheckPrerequisites reports "TravelGraph"
+        MB.ResetEngine()
+        _G.WhereTo_NavEngine, _G.Polestar_NavEngine, _G.ShortestPathForever_NavEngine, _G.Polestar = nil, nil, nil, nil
+        _G.C_AddOns = {
+            LoadAddOn = function(name)
+                loadedAddOns[#loadedAddOns + 1] = name
+                if name == "WhereTo_Mesh" then
+                    _G.WhereTo_NavEngine = {
+                        Available = function(c) return c == 0 end,
+                        Find = function(c, from, to, cb)
+                            timers[#timers + 1] = function()
+                                cb({
+                                    { x = from.x, y = from.y, z = 40 },
+                                    { x = (from.x + to.x) * 0.5 + 30, y = (from.y + to.y) * 0.5 - 30, z = 40 },
+                                    { x = to.x, y = to.y, z = 40 },
+                                }, 120)
+                            end
+                            return { id = 1 }
+                        end,
+                        Cancel = function() end,
+                    }
+                    return true
+                end
+                return false
+            end
+        }
+        eq(MB.GetProviderName(), "WhereTo_Mesh", "loads WhereTo_Mesh cleanly when Polestar absent")
+        eq(loadedAddOns[1], "WhereTo_Mesh")
+
+        -- Combat deferral check: combat prevents LoD mesh loading and retries on PLAYER_REGEN_ENABLED
+        MB.ResetEngine()
+        _G.WhereTo_NavEngine = nil
+        loadedAddOns = {}
+        inCombat = true
+        setPos(1436, 56.0, 48.0, "Alliance")
+        E.Query("мёртвые копи")
+        eq(#loadedAddOns, 0, "never calls LoadAddOn in combat")
+        eq(MB.GetProviderName(), "TravelGraph", "provider stays TravelGraph in combat")
+        inCombat = false
+        for _, f in ipairs(createdFrames) do
+            if f.__events and f.__events.PLAYER_REGEN_ENABLED and f.__scripts.OnEvent then
+                f.__scripts.OnEvent(f, "PLAYER_REGEN_ENABLED")
+            end
+        end
+        eq(#loadedAddOns, 1, "post-combat PLAYER_REGEN_ENABLED loads WhereTo_Mesh")
+        pumpTimers()
+        local curMesh = MB.GetCurrentData()
+        ok(curMesh and curMesh.legs[1] and curMesh.legs[1].meshReady and #curMesh.legs[1].points == 3, "deferred route upgraded to mesh polyline after combat")
+
+        -- 2. MinimapLine rotation invariant (facing West: West target UP, North target RIGHT), rim clip & 7px arrow clearance
+        ML.Init()
+        ML.SetEnabled(true)
+        ML.SetStyle("line")
+        rotate, facing = "1", math.pi / 2 -- facing due West
+        ML.SetRouteData({
+            revision = 9001,
+            legs = {
+                {
+                    kind = "walk", later = false, meshReady = true,
+                    points = {
+                        { c = 0, x = playerWX, y = playerWY }, -- origin (0,0)
+                        { c = 0, x = playerWX, y = playerWY + 30 }, -- 30 yd due West -> UP (+y)
+                    },
+                },
+            },
+        })
+        local nW, gW = ML.Refresh(true)
+        ok(nW == 1 and gW[1], "rendered West ray")
+        near(gW[1].x1, 0, 0.2); ok(gW[1].y1 >= 6.8 and gW[1].y1 <= 9.6, "center 7px arrow gap observed on West ray")
+        near(gW[1].x2, 0, 0.2); near(gW[1].y2, 30, 0.5)
+
+        -- Facing West, due North target -> straight RIGHT (+x)
+        ML.SetRouteData({
+            revision = 9002,
+            legs = {
+                {
+                    kind = "walk", later = false, meshReady = true,
+                    points = {
+                        { c = 0, x = playerWX, y = playerWY },
+                        { c = 0, x = playerWX + 30, y = playerWY }, -- 30 yd due North -> RIGHT (+x)
+                    },
+                },
+            },
+        })
+        local nN, gN = ML.Refresh(true)
+        ok(nN == 1 and gN[1], "rendered North ray")
+        near(gN[1].y1, 0, 0.2); near(gN[1].y2, 0, 0.2); near(gN[1].x2, 30, 0.5)
+
+        -- Square clipping at 3 px rim inset + slash line toggle/dots
+        shape, rotate, facing = "SQUARE", "0", 0
+        ML.SetRouteData({
+            revision = 9003,
+            legs = {
+                {
+                    kind = "flight", later = false, meshReady = false,
+                    points = {
+                        { c = 0, x = playerWX, y = playerWY },
+                        { c = 0, x = playerWX, y = playerWY - 200 }, -- 200 yd East -> clipped to +67 px
+                    },
+                },
+            },
+        })
+        local nF, gF = ML.Refresh(true)
+        ok(nF >= 3, "flight leg dashed into multiple strokes")
+        ok(gF[#gF].x2 <= 67.05, "clipped inside square 70-3=67 px rim")
+        ok(AG.Slash("line dots"))
+        eq(ML.GetStyle(), "dots")
+        ok(AG.Slash("line off"))
+        eq(ML.IsEnabled(), false)
+        ok(AG.Slash("line solid"))
+        ok(AG.Slash("line on"))
+        eq(ML.IsEnabled(), true)
+
+        -- 3. RouteChain + exact NPC "Кузнец Аргус" resolution + retired TomTom pin token rejection
+        NPCS[514] = { "Кузнец Аргус", "Кузнец", 0, "A", { [12] = { { 41.7, 65.6 } } } }
+        NPCS[515] = { "Западный ремонтник", "Ремонт", F.REPAIR, "A", { [40] = { { 55.2, 48.0 } } } }
+        SF.ResetIndex()
+        setPos(1436, 56.2, 47.5, "Alliance")
+        resetTomTom()
+        local qArgus = E.Query("Кузнец Аргус")
+        ok(qArgus and qArgus.ok and qArgus.kind == "npc" and qArgus.npcId == 514, "exact multi-word NPC Кузнец Аргус beats repair keyword")
+        local qRepair = E.Query("кузнец")
+        ok(qRepair and qRepair.ok and qRepair.kind == "service" and qRepair.category == "repair", "single word кузнец remains repair service")
+
+        ok(AG.Slash("Починка -> Кузнец Аргус -> Полётка -> 1436:42.5,71.7 Мёртвые копи"))
+        ok(RC.IsActive())
+        local cIdx, cTot = RC.GetProgress()
+        eq(cIdx, 1); eq(cTot, 4)
+        local stalePinCb = lastAdd().opts.callbacks.distance[TB.DISTANCE]
+        -- Advance to final step of task 1 -> arrival triggers task 2
+        local curRoute = TB.currentRoute
+        curRoute.activeIndex = #curRoute.steps
+        local cb1 = lastAdd().opts.callbacks.distance[TB.DISTANCE]
+        cb1("distance", lastAdd().uid, TB.DISTANCE, 5, 20)
+        -- Firing retired pin callback from replaced task 1 must NOT advance task 2!
+        stalePinCb("distance", {}, TB.DISTANCE, 5, 20)
+        local idxAfter, _ = RC.GetProgress()
+        eq(idxAfter, 2, "retired pin callback rejected; stays on task 2 (Кузнец Аргус)")
+        contains(TB.currentRoute.title, "Кузнец Аргус")
+        ok(AG.Slash("next"))
+        eq((RC.GetProgress()), 3)
+        ok(AG.Slash("prev"))
+        eq((RC.GetProgress()), 2)
+        ok(AG.Slash("list"))
+        AG.Slash("clear")
+        eq(RC.IsActive(), false)
+        eq(TB.currentRoute, nil)
+        eq(AG.CheckPrerequisites().meshProvider, "WhereTo_Mesh")
+        -- Reset preserves windowSizeVersion = 3
+        AG.Slash("reset")
+        eq(_G.WhereToDB.windowSizeVersion, 3)
+    end, debug.traceback)
+    cleanupV120()
+    if not okRun then error(runErr, 0) end
+end)
+
+test("v1.2.0+: QuestScout — /kuda квест by target, /kuda анализ radius scan, verdicts, route/queue on click only, tooltip hint", function()
+    local QS = AG.QuestScout
+    ok(QS, "QuestScout module loaded")
+    local savedQ, savedRank, savedRace, savedCQ = _G.QuestDB, _G.NpcDB.rank, _G.UnitRace, _G.C_QuestLog.IsQuestFlaggedCompleted
+    local savedSpawns = _G.NpcDB.spawns
+    NPCS[2005] = { "Элитный огр", "", 0, nil, { [148] = { { 39.0, 50.0 } } } }
+    _G.NpcDB.rank = function(id) return id == 2005 and 1 or 0 end
+    _G.UnitRace = function() return "Ночной эльф", "NightElf", 4 end
+    local DONE = { [207] = true }
+    _G.C_QuestLog.IsQuestFlaggedCompleted = function(q) return DONE[q] or false end
+    local rows = {
+        -- name, startedBy, finishedBy, objectives, requiredLevel, questLevel, requiredRaces, preQuestSingle, preQuestGroup, exclusiveTo
+        [100] = { "Волчьи клыки", { { 2000 } }, { { 2000 } }, { nil, nil, { { 3000, "Клык волка" } } }, 10, 14 },
+        [101] = { "Тайна мурлоков", { { 2003 } }, { { 2003 } }, {}, 10, 15 },
+        [102] = { "Охота на мурлоков", { { 2000 } }, { { 2000 } }, { { { 2002, "Мурлок-налётчик" } } }, 10, 15 },
+        [200] = { "Волчья напасть", { { 2000 } }, { { 2000 } }, { { { 2001, "Бешеный волк" } } }, 10, 16 },
+        [201] = { "Шкуры волков", { { 2003 } }, { { 2003 } }, { nil, nil, { { 3000, "Клык волка" } } }, 10, 17, nil, { 200 } },
+        [203] = { "Старая просьба", { { 2003 } }, { { 2003 } }, { { { 2001 } } }, 1, 5 },
+        [204] = { "Ордынский заказ", { { 2000 } }, { { 2000 } }, { { { 2001 } } }, 10, 16, 178 },
+        [205] = { "Огр у дороги", { { 2003 } }, { { 2003 } }, { { { 2005 } } }, 10, 16 },
+        [206] = { "Волки для Стальгорна", { { 5164 } }, { { 5164 } }, { { { 2001 } } }, 10, 16 },
+        [207] = { "Уже сделано", { { 2000 } }, { { 2000 } }, { { { 2001 } } }, 10, 16 },
+    }
+    _G.QuestDB = entity(rows, { name = 1, startedBy = 2, finishedBy = 3, objectives = 4, requiredLevel = 5, questLevel = 6, requiredRaces = 7, preQuestSingle = 8, preQuestGroup = 9, exclusiveTo = 10 })
+    _G.QuestDB.extraObjectives = function() return nil end
+    _G.QuestDB.triggerEnd = function() return nil end
+    QS.ResetIndex()
+    setPos(1439, 39.0, 56.0, "Alliance")
+    S.level = 16
+
+    QS.EnsureIndex()
+    ok(QS.index.ready, "index ready")
+    ok(QS.index.quests[200] and not QS.index.quests[204], "race-filtered Horde quest not indexed")
+    local refs = QS.index.byNpc[2001]
+    ok(refs and #refs >= 4, "wolf referenced by several quests")
+
+    -- Area scan
+    local list, r = QS.Analyze(1000)
+    eq(r, 1000)
+    local byQ = {}
+    for i = 1, #list do byQ[list[i].questID] = list[i] end
+    ok(byQ[200] and byQ[200].verdict == "ok", "200 available, giver nearby -> ok")
+    ok(byQ[203] and byQ[203].verdict == "warn" and byQ[203].diff == "grey", "203 grey -> warn")
+    ok(byQ[205] and byQ[205].verdict == "warn" and byQ[205].elite, "205 elite -> warn")
+    ok(byQ[206] and byQ[206].verdict == "bad", "206 giver in Ironforge -> bad (far)")
+    ok(byQ[201] and byQ[201].status == "locked" and byQ[201].verdict == "bad", "201 locked behind 200")
+    ok(not byQ[204] and not byQ[207] and not byQ[100] and not byQ[102], "no Horde / completed / active quests in the scan")
+    eq(list[1].questID, 200, "best verdict first")
+    local l1, l2 = QS.RowLines(byQ[200], QS.NewContext())
+    contains(l1, "Волчья напасть"); contains(l2, "Капитан Кьюрис")
+    local l1b, l2b = QS.RowLines(byQ[201], QS.NewContext())
+    contains(l2b, "«Волчья напасть»")
+    local small = QS.Analyze(50)
+    eq(#small, 0, "tiny radius finds nothing")
+
+    -- Quests for a target (wolf)
+    local trows = QS.ForNpc(2001, false)
+    local tq = {}
+    for i = 1, #trows do tq[trows[i].questID] = trows[i] end
+    ok(tq[200] and tq[201] and tq[203] and tq[206] and not tq[207] and not tq[204], "ForNpc wolf: correct quest set")
+    contains(tq[201].how, "Клык волка", "drop explained")
+    local mrows = QS.ForNpc(2002, false)
+    eq(mrows[1].questID, 102); eq(mrows[1].verdict, "active")
+
+    -- No routing until a button is clicked
+    resetTomTom()
+    _G.UnitExists = function() return true end
+    _G.UnitGUID = function() return "Creature-0-4170-0-12-2001-00004ABCDE" end
+    local shown = QS.ShowForTarget()
+    ok(shown and #shown >= 4, "card rows for target")
+    ok(QS.frame:IsShown(), "card visible")
+    eq(#TomTom.adds, 0, "no route before click")
+    local row1 = QS.rows[1]
+    eq(row1.row.questID, 200)
+    click(row1.route)
+    ok(#TomTom.adds > 0, "route set after [Маршрут]")
+    near(lastAdd().x, 0.366, 0.002); near(lastAdd().y, 0.456, 0.002)
+    ok(not QS.frame:IsShown(), "card closes after route")
+    local qtext = QS.QueueText(byQ[200])
+    contains(qtext, "plan "); contains(qtext, " -> "); contains(qtext, "1439:")
+    ok(AG.RouteChain.ParseChain(qtext), "queue text parses as a task chain")
+    AG.RouteChain.Clear()
+
+    -- Tooltip hint
+    local hint = QS.TooltipHint(2001)
+    contains(hint, "Волчья напасть")
+    contains(hint, "Капитан Кьюрис")
+    ok(hint:find("%(%d+ м, ") ~= nil, "tooltip hint shows giver distance in metres: " .. hint)
+    eq(QS.DistText(699), "640 м"); eq(QS.DistText(50), "46 м"); eq(QS.DistText(1094), "1,0 км")
+    near(QS.RadiusFromInput(500), 546.8, 0.1); eq(QS.RadiusFromInput(nil), QS.DEFAULT_RADIUS)
+    _G.C_QuestLog.IsQuestFlaggedCompleted = function(q) return q == 200 or q == 207 end
+    QUESTS[#QUESTS + 1] = { title = "Волчья напасть", questID = 200, level = 16 }
+    local savedDone = DONE
+    _G.C_QuestLog.IsQuestFlaggedCompleted = function(q) return q == 207 end
+    local lockedHint = QS.TooltipHint(2001)
+    QUESTS[#QUESTS] = nil
+    _G.C_QuestLog.IsQuestFlaggedCompleted = function(q) return DONE[q] or false end
+    ok(lockedHint and lockedHint:find("сначала сдай «Волчья напасть»", 1, true) and lockedHint:find(" м, ", 1, true), "locked hint (prereq in log) names the prereq turn-in with distance")
+    local added = {}
+    local tt = _G.GameTooltip
+    tt.GetUnit = function() return "Бешеный волк", "mouseover" end
+    tt.AddLine = function(_, text) added[#added + 1] = text end
+    QS.OnUnitTooltip(tt)
+    ok(#added == 1 and added[1]:find("Волчья напасть", 1, true), "tooltip line added (legacy GetUnit path)")
+    QS.OnUnitTooltip(tt, { guid = "Creature-0-4170-0-12-2001-00004ABCDE" })
+    eq(#added, 2, "tooltip line added from public TooltipDataProcessor data")
+    _G.issecretvalue = function(v) return v == "SECRET" end
+    QS.OnUnitTooltip(tt, { guid = "SECRET" })
+    eq(#added, 2, "secret GUID skipped")
+    _G.issecretvalue = nil
+    _G.InCombatLockdown = function() return true end
+    QS.OnUnitTooltip(tt)
+    eq(#added, 2, "no tooltip work in combat")
+    _G.InCombatLockdown = nil
+    _G.IsInInstance = function() return true end
+    QS.OnUnitTooltip(tt, { guid = "Creature-0-4170-0-12-2001-00004ABCDE" })
+    eq(#added, 2, "no tooltip work inside instances")
+    _G.IsInInstance = nil
+
+    -- Slash commands
+    SlashCmdList.WHERETO("анализ 1000")
+    ok(QS.frame:IsShown(), "/kuda анализ opens the card")
+    _G.UnitGUID = function() return nil end
+    SlashCmdList.WHERETO("квест")
+    _G.UnitExists, _G.UnitGUID = nil, nil
+    tt.GetUnit, tt.AddLine = nil, nil
+
+    _G.QuestDB, _G.NpcDB.rank, _G.UnitRace, _G.C_QuestLog.IsQuestFlaggedCompleted = savedQ, savedRank, savedRace, savedCQ
+    NPCS[2005] = nil
+    S.level = 16
+    QS.ResetIndex()
+end)
+
 test("no unexpected global variables leaked", function()
     local allowed = {
         WhereTo = true, WhereToDB = true, WhereTo_OnAddonCompartmentClick = true,
         WhereToNavigatorFrame = true, WhereToNavigatorSearch = true, WhereToFloatingButton = true,
         WhereToNavigatorBtn_QuestLog = true, WhereToNavigatorBtn_WorldMap = true,
-        WhereToMiniFrame = true, WhereToExportDialog = true,
+        WhereToMiniFrame = true, WhereToExportDialog = true, WhereToQuestScoutFrame = true,
     }
     local bad = {}
     for k in pairs(_G) do

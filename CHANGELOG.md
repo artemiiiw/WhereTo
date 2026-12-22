@@ -1,9 +1,21 @@
 # WhereTo Changelog
 
-## Unreleased
-
-- Added an optional terrain-aware minimap route line with waypoint fallback, dashed flight segments, and solid or dotted styling via `/kuda line`.
-- Added saved one-line task queues via `/kuda plan` or arrow-separated destinations. Queues advance on TomTom arrival, with manual controls in chat and task progress in the Mini-Tracker.
+## v1.2.0 (2026-12-23)
+- **Quest Scout & Mob Tooltip Quest Hints (`QuestScout.lua`):**
+  - **Live Mob Tooltip Hint:** hovering or targeting a mob shows a clean one-line hint whenever that mob is needed for a quest you haven't picked up yet, including the quest giver and distance (runs out of combat & outside instances only, reading public tooltip GUIDs — 100% WoW Forever secret-value safe and zero UI taint).
+  - **`/kuda квест` (`/wt quest` + keybinding):** inspect your current target mob or object to see every quest that needs it (kills, item drops, or quest-starting drops), complete with availability/prereq/level status, quest giver, distance, travel time, and verdict — routing starts only when you click **`[Маршрут]`** or **`[В очередь]`** (`giver -> nearest target -> turn-in` as an automatic task chain).
+  - **`/kuda анализ [метры]` (`/wt scan [yards]`, `[Анализ]` window button + keybinding):** scans `QuestieDB` spawn tables for all untaken quests whose targets spawn within `1000 yd` (default) of your position, finding nearby quests even when mobs aren't currently alive.
+- **Live terrain-aware Minimap route line (`MeshBridge.lua`, `MinimapLine.lua`):**
+  - Renders a cliff-, wall-, canal-, and mountain-avoiding walking line directly on Blizzard's `Minimap` (`CreateLine`, passive zero-taint overlay, outer rim clip for circular & square minimaps, `7 px` player-arrow center cutout, walked-tail trimming, dashed flight segments, and instant waypoint polyline fallback when no mesh addon is installed).
+  - Supports **three runtime mesh engines** with zero duplicate RAM loading: lightweight standalone companion **`WhereTo_Mesh`** (`39.56 MB`, `-43.9%` size-optimized GPL-3.0 pack, loads on demand even without `Polestar`), **`Polestar_Nav`**, and **`ShortestPathForever`**.
+  - Automatic stray reroute (`> 28 yd`), post-combat (`PLAYER_REGEN_ENABLED`) and login coordinate deferral, and slash controls: `/kuda line [on|off|solid|dots]` (`/kuda линия [вкл|выкл|линия|точки]`).
+- **One-line Multi-Task Route Queues (`RouteChain.lua`):**
+  - Queue multiple destinations in a single line using `->`, `→`, or `;` (e.g. `/kuda Починка -> Кузнец Аргус -> Полётка -> 1436:42.5,71.7 Мёртвые копи` or `/kuda plan ...`).
+  - Auto-advances on TomTom arrival (with retired-pin token guard against stale callbacks), persists active queue across reloads, and adds Mini-HUD `[▶]` next-task button + `/kuda next`, `/kuda prev`, `/kuda list`.
+- **UI, Persistence & Search Polish:**
+  - Saved routes older than 30 minutes are automatically dropped on login instead of restoring stale yesterday's arrows.
+  - Balanced `675×465` default window (`4` visible step rows, `11` list rows; synced `/kuda reset` `windowSizeVersion = 3`).
+  - Exact multi-word NPC name match before service-keyword dispatch (e.g. `«Кузнец Аргус»` routes straight to NPC #514 instead of generic repair), plus `GetPlayerMapID()` `pcall` + secret-value guard.
 
 ## v1.1.3 (2026-12-15)
 - **Battlemasters search (`/wt battlemaster`, `/wt bg`, `/kuda поле боя`, `/kuda бг`):**

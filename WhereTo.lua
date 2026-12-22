@@ -1,5 +1,5 @@
--- WhereTo.lua — WhereTo v1.1.3 («Куда идти») — Azeroth & WoW Forever GPS Navigator
--- Resizable main window, Mini-Tracker HUD, compact floating button, refinement bar, prerequisite checker, slash commands
+-- WhereTo.lua — WhereTo v1.2.0 («Куда идти») — Azeroth & WoW Forever GPS Navigator
+-- Resizable main window, Mini-Tracker HUD, terrain minimap route line, one-line task queues, slash commands
 -- (/kuda, /куда, /wt, /whereto, /wtway, /kudaway), and automatic cross-zone arrow switching.
 -- ZERO UI reloads, ZERO Blizzard UI taint (Midnight 16001 compliant).
 
@@ -8,7 +8,7 @@ ns = ns or {}
 local WT = _G.WhereTo or {}
 _G.WhereTo = WT
 
-WT.VERSION = "1.1.3"
+WT.VERSION = "1.2.0"
 -- Custom packaged icon + safe Blizzard texture escapes (WoW fonts have no emoji glyphs).
 WT.ICON = "|TInterface\\AddOns\\WhereTo\\Media\\Icon:14:14|t"
 WT.ICON_TEXT = WT.ICON
@@ -25,6 +25,8 @@ BINDING_HEADER_WHERETO = (WT.isRU ~= false) and "WhereTo — Куда идти" 
 BINDING_NAME_WHERETO_TOGGLE = (WT.isRU ~= false) and "Открыть / закрыть WhereTo (/kuda)" or "Toggle WhereTo (/wt)"
 BINDING_NAME_WHERETO_BUTTON = (WT.isRU ~= false) and "Показать / скрыть кнопку WhereTo" or "Show / Hide WhereTo Button"
 BINDING_NAME_WHERETO_CLEAR = (WT.isRU ~= false) and "Сбросить стрелку WhereTo" or "Clear WhereTo Arrow"
+BINDING_NAME_WHERETO_SCOUT_TARGET = (WT.isRU ~= false) and "Для какого квеста эта цель (/kuda квест)" or "Which quest needs my target (/wt quest)"
+BINDING_NAME_WHERETO_SCOUT_AREA = (WT.isRU ~= false) and "Анализ района: невзятые квесты рядом" or "Area scan: untaken quests nearby"
 
 local f1 = function(v) return string.format("%.1f", tonumber(v) or 0) end
 
@@ -398,7 +400,7 @@ function UI.Create()
 
     local coords = Text(f, "GameFontHighlightSmall")
     coords:SetPoint("LEFT", title, "RIGHT", 14, 0)
-    coords:SetPoint("RIGHT", f, "TOPRIGHT", -232, 0)
+    coords:SetPoint("RIGHT", f, "TOPRIGHT", -306, 0)
     coords:SetWordWrap(false)
     coords:SetText("")
     UI.coords = coords
@@ -417,6 +419,11 @@ function UI.Create()
     mini:SetPoint("RIGHT", clear, "LEFT", -4, 0)
     mini:SetScript("OnClick", function() UI.SetMiniMode(true) end)
     UI.miniBtn = mini
+
+    local scout = Button(f, WT.QuestScout.T[(WT.isRU ~= false) and "ru" or "en"].ANALYZE_BTN, 70, 20)
+    scout:SetPoint("RIGHT", mini, "LEFT", -4, 0)
+    scout:SetScript("OnClick", function() WT.QuestScout.ShowAnalyze() end)
+    UI.scoutBtn = scout
 
     -- Context indicator bar
     local ctxBar = CreateFrame("Frame", nil, f)
@@ -1836,7 +1843,8 @@ local function lineCommand(option)
     end
     local status = line.IsEnabled() and loc.LINE_ON or loc.LINE_OFF
     local style = line.GetStyle() == "dots" and loc.LINE_DOTS or loc.LINE_SOLID
-    WT.Print(string.format(loc.LINE_STATUS_FMT, status, style))
+    local provider = WT.MeshBridge.GetProviderName()
+    WT.Print(string.format(loc.LINE_STATUS_FMT, status, style, tostring(provider)))
     return true
 end
 
@@ -1859,7 +1867,7 @@ function WT.Slash(msg)
         DB().hideButton = false
         DB().windowSize = nil
         DB().windowPos = nil
-        DB().windowSizeVersion = 2
+        DB().windowSizeVersion = 3
         if UI.frame then
             UI.Relayout(DEFAULT_W, DEFAULT_H)
             UI.frame:ClearAllPoints()
@@ -1881,8 +1889,13 @@ function WT.Slash(msg)
         WT.Print(loc.HELP_LINE4)
         WT.Print(loc.HELP_LINE5)
         WT.Print(loc.HELP_LINE6)
+        WT.Print(WT.QuestScout.T[(WT.isRU ~= false) and "ru" or "en"].HELP)
     elseif command == "line" or command == "линия" then
         return lineCommand(option)
+    elseif low == "квест" or low == "quest" or low == "кв" or low == "q" then
+        return WT.QuestScout.ShowForTarget()
+    elseif command == "анализ" or command == "analyze" or command == "scan" or command == "разведка" then
+        return WT.QuestScout.ShowAnalyze(tonumber(option))
     elseif low == "next" or low == "далее" then
         return chain.Next(true)
     elseif low == "prev" or low == "назад" then
@@ -1974,6 +1987,7 @@ loader:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         local db = DB()
         WT.MinimapLine.Init()
+        if WT.QuestScout and WT.QuestScout.Init then WT.QuestScout.Init() end
         UI.CreateFloatingButton()
         if db.miniMode then UI.SetMiniMode(true) end
         if C_Timer and C_Timer.After then

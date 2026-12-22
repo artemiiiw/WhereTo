@@ -7,7 +7,7 @@ import zipfile
 SRC_DIR = pathlib.Path("/Users/mine/Documents/WOW/WhereTo")
 WOW_ADDONS = pathlib.Path("/Applications/World of Warcraft/_forever_/Interface/AddOns")
 DEST_DIR = WOW_ADDONS / "WhereTo"
-DIST_ZIP = pathlib.Path("/Users/mine/Documents/WOW/dist/WhereTo-v1.1.3.zip")
+DIST_ZIP = pathlib.Path("/Users/mine/Documents/WOW/dist/WhereTo-v1.2.0.zip")
 
 RELEASE_FILES = [
     "WhereTo.toc",
@@ -25,6 +25,7 @@ RELEASE_FILES = [
     "MeshBridge.lua",
     "MinimapLine.lua",
     "RouteChain.lua",
+    "QuestScout.lua",
     "WhereTo.lua",
     "Media/Icon.tga",
     "LICENSE",
